@@ -425,7 +425,7 @@ def cmd_export(_):
         (VIZ / fn).write_text(js)
         log(f"export: {VIZ.relative_to(ROOT)}/{fn} {len(js) // 1024} KB")
     if REAL:  # страницы пилота = те же страницы, общие css/js из папки выше
-        for page in ("v1-map.html",):  # хронология отложена (viz/_later/)
+        for page in ("v1-map.html", "quiz.html"):  # хронология отложена (viz/_later/)
             t = (ROOT / "viz" / page).read_text()
             t = t.replace('href="site.css', 'href="../site.css').replace('src="common.js', 'src="../common.js')
             (VIZ / page).write_text(t)
@@ -435,6 +435,8 @@ def cmd_export(_):
         from . import charts  # хит-парад сложных хитов
         if (ROOT / "data" / "charts").exists():
             charts.main()
+        from . import quiz  # «Угадай группу по гармонии» (после charts: берёт хиты оттуда)
+        quiz.main()
 
 
 COMMANDS = {

@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Гармония русского рока — угадай группу</title>
+<link rel="stylesheet" href="../site.css?v=24">
+<style>
+  .game { max-width: 720px; }
+  .card { background: var(--card); border: 1px solid var(--rule); border-radius: 18px; padding: 28px; margin-top: 8px; }
+  .prog { display: flex; justify-content: space-between; font-size: 13px; color: var(--ink-2); margin-bottom: 18px; }
+  .dots { display: flex; gap: 5px; }
+  .dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--rule); display: block; }
+  .dots i.ok { background: #2a9d6f; } .dots i.no { background: #e0565b; } .dots i.cur { background: var(--ink); }
+  .play { display: flex; align-items: center; gap: 16px; margin-bottom: 20px; }
+  .play button { width: 64px; height: 64px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 24px; cursor: pointer; flex-shrink: 0; }
+  .play button:hover { filter: brightness(1.07); }
+  .play .hint { font-size: 14px; color: var(--ink-2); line-height: 1.45; }
+  .bars { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; margin-bottom: 24px; }
+  .bars span { height: 46px; border-radius: 9px; background: var(--bg); border: 1px solid var(--rule); display: flex; align-items: center; justify-content: center;
+    font-family: ui-monospace, Menlo, monospace; font-size: 13px; color: var(--ink-3); transition: background .12s, color .12s; }
+  .bars span.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .bars span.shown { color: var(--ink); }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .opts button { font: inherit; font-size: 16px; font-weight: 600; padding: 16px; border-radius: 12px; border: 1px solid var(--rule); background: var(--card); cursor: pointer; text-align: left; }
+  .opts button:hover:not(:disabled) { border-color: var(--ink-3); }
+  .opts button.ok { background: #2a9d6f; border-color: #2a9d6f; color: #fff; }
+  .opts button.no { background: #e0565b; border-color: #e0565b; color: #fff; }
+  .opts button:disabled { cursor: default; }
+  .reveal { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--rule); display: flex; justify-content: space-between; gap: 16px; align-items: center; }
+  .reveal .t { font-size: 17px; font-weight: 600; }
+  .reveal .m { font-size: 13px; color: var(--ink-2); margin-top: 3px; }
+  .btn { font: inherit; font-size: 15px; font-weight: 600; padding: 12px 20px; border-radius: 999px; border: 0; background: var(--ink); color: #fff; cursor: pointer; white-space: nowrap; }
+  .btn.ghost { background: var(--card); color: var(--ink); border: 1px solid var(--rule); }
+  .big { font-size: 56px; font-weight: 700; letter-spacing: -0.03em; margin: 0; }
+  .verdict { font-size: 18px; margin: 6px 0 22px; }
+  .log { list-style: none; padding: 0; margin: 0 0 24px; }
+  .log li { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--rule); font-size: 14px; }
+  .log li b { width: 18px; }
+  .log li span { color: var(--ink-2); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .note { font-size: 13px; color: var(--ink-3); margin-top: 18px; line-height: 1.5; }
+  @media (max-width: 560px) { .opts { grid-template-columns: 1fr; } .bars span { font-size: 10px; height: 38px; } .reveal { flex-direction: column; align-items: flex-start; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script src="data.js?v=24"></script>
+<script src="../common.js?v=24"></script>
+<script src="quiz.js?v=24"></script>
+<script>
+const app = document.getElementById("app");
+const Q = window.RRH_QUIZ || { rounds: [], groups: [] };
+const ROUNDS = 10, SEC = 0.95;  // раундов в игре; секунд на аккорд
+const name = id => artistById[id]?.name || id;
+const SECT = { chorus: "припев", verse: "куплет", intro: "вступление" };
+
+app.append(header("quiz.html"),
+  h("h1", {}, "Угадай группу по гармонии"),
+  h("p", { class: "lede" }, "Звучат только аккорды — без голоса, мелодии и ритма, как будто кто-то просто перебирает их на клавишах. Узнаешь группу?"));
+const game = h("div", { class: "game" });
+app.append(game);
+
+// --- синтезатор: бас + аккорд, лёгкое «бряцание» -----------------------------------------
+let ctx = null, playing = [];
+function audio() { if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === "suspended") ctx.resume(); return ctx; }
+const hz = m => 440 * Math.pow(2, (m - 69) / 12);
+function voice(m, t0, dur, gain) {
+  const c = audio(), g = c.createGain(), f = c.createBiquadFilter();
+  f.type = "lowpass"; f.frequency.value = 2200; f.Q.value = 0.4;
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(gain, t0 + 0.012);
+  g.gain.exponentialRampToValueAtTime(gain * 0.35, t0 + 0.35);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.25);
+  g.connect(f); f.connect(c.destination);
+  for (const [type, det] of [["triangle", 0], ["sawtooth", 6]]) {
+    const o = c.createOscillator(); o.type = type; o.frequency.value = hz(m); o.detune.value = det;
+    const og = c.createGain(); og.gain.value = type === "sawtooth" ? 0.25 : 1;
+    o.connect(og); og.connect(g); o.start(t0); o.stop(t0 + dur + 0.3); playing.push(o);
+  }
+}
+function voicing(bass, pcs) {
+  const lo = 40 + ((bass - 4 + 12) % 12);           // бас: E2–D#3
+  const notes = pcs.map(pc => 55 + ((pc - 7 + 12) % 12));  // аккорд: G3–F#4
+  return [lo, ...notes.sort((a, b) => a - b)];
+}
+function stop() { for (const o of playing) { try { o.stop(); } catch (e) {} } playing = []; clearTimeout(stop.t); (stop.ts || []).forEach(clearTimeout); }
+function play(chords, onStep) {
+  stop();
+  const c = audio(), t = c.currentTime + 0.08;
+  stop.ts = [];
+  chords.forEach(([, bass, pcs], i) => {
+    const t0 = t + i * SEC, [b, ...ns] = voicing(bass, pcs);
+    voice(b, t0, SEC * 0.95, 0.16);
+    ns.forEach((m, k) => voice(m, t0 + 0.018 * (k + 1), SEC * 0.9, 0.075));
+    stop.ts.push(setTimeout(() => onStep(i), (t0 - c.currentTime) * 1000));
+  });
+  stop.ts.push(setTimeout(() => onStep(-1), (t + chords.length * SEC - c.currentTime) * 1000));
+}
+
+// --- игра --------------------------------------------------------------------------
+const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+let S;
+function newGame() {
+  const used = new Set(), rounds = [];
+  for (const r of shuffle([...Q.rounds])) { if (used.has(r.id)) continue; used.add(r.id); rounds.push(r); if (rounds.length === ROUNDS) break; }
+  S = { rounds: rounds.map(r => ({ r, opts: shuffle([r.id, ...shuffle(Q.groups.filter(g => g !== r.id)).slice(0, 3)]), pick: null })), i: 0 };
+  renderRound();
+}
+function intro() {
+  game.innerHTML = "";
+  game.append(h("div", { class: "card" },
+    h("p", { style: "margin:0 0 10px;font-size:17px;line-height:1.5" }, `${ROUNDS} раундов. В каждом звучит кусочек известной песни — обычно припев. Выбери, чья это песня, из четырёх групп.`),
+    h("p", { class: "muted", style: "margin:0 0 22px" }, "Включи звук. Аккорды взяты из разборов на AmDm и сыграны в той тональности, в которой их записали."),
+    h("button", { class: "btn", onclick: newGame }, "Начать")));
+}
+function renderRound() {
+  const R = S.rounds[S.i], { r } = R, answered = R.pick != null;
+  game.innerHTML = "";
+  const bars = h("div", { class: "bars" }, ...r.ch.map(([lab]) => h("span", { class: answered ? "shown" : "" }, answered ? lab : "?")));
+  const step = i => [...bars.children].forEach((b, k) => b.classList.toggle("on", k === i));
+  const listen = () => play(r.ch, step);
+  const opts = h("div", { class: "opts" }, ...R.opts.map(id => h("button", {
+    class: answered ? (id === r.id ? "ok" : id === R.pick ? "no" : "") : "", disabled: answered ? "" : null,
+    onclick: () => { R.pick = id; renderRound(); } }, name(id))));
+  const card = h("div", { class: "card" },
+    h("div", { class: "prog" }, h("span", {}, `Раунд ${S.i + 1} из ${S.rounds.length}`),
+      h("div", { class: "dots" }, ...S.rounds.map((x, k) => h("i", { class: x.pick == null ? (k === S.i ? "cur" : "") : x.pick === x.r.id ? "ok" : "no" })))),
+    h("div", { class: "play" }, h("button", { title: "Сыграть", onclick: listen }, "▶"),
+      h("div", { class: "hint" }, answered ? "Можно переслушать, теперь с названиями аккордов." : `${r.ch.length} аккордов, ${SECT[r.sec] || "фрагмент"}. Нажми, чтобы сыграть ещё раз.`)),
+    bars, opts);
+  if (answered) {
+    const ok = R.pick === r.id;
+    card.append(h("div", { class: "reveal" },
+      h("div", {}, h("div", { class: "t" }, `${ok ? "Верно" : "Нет"}: «${r.t}» — ${name(r.id)}`),
+        h("div", { class: "m" }, `${SECT[r.sec] || "фрагмент"}${r.hit ? " · был в хит-парадах" : ""}`)),
+      h("button", { class: "btn", onclick: () => { stop(); if (S.i + 1 < S.rounds.length) { S.i++; renderRound(); autoplay(); } else result(); } },
+        S.i + 1 < S.rounds.length ? "Дальше" : "Итог")));
+  }
+  game.append(card);
+  renderRound.listen = listen;
+}
+function autoplay() { renderRound.listen && renderRound.listen(); }
+const _newGame = newGame;
+newGame = function () { _newGame(); autoplay(); };
+
+function result() {
+  const n = S.rounds.filter(x => x.pick === x.r.id).length;
+  const verdict = n >= 9 ? "Абсолютный слух на русский рок." : n >= 7 ? "Отлично: гармонию узнаёшь лучше многих." :
+    n >= 5 ? "Неплохо: половину песен узнать по одним аккордам — это уже много." : n >= 3 ? "Без голоса и мелодии узнавать трудно — и это нормально." :
+    "Похоже, русский рок держится на голосе и словах, а не на аккордах. Это, кстати, вывод и нашего исследования.";
+  game.innerHTML = "";
+  game.append(h("div", { class: "card" },
+    h("p", { class: "big" }, `${n} из ${S.rounds.length}`),
+    h("p", { class: "verdict" }, verdict),
+    h("ul", { class: "log" }, ...S.rounds.map(x => h("li", {}, h("b", {}, x.pick === x.r.id ? "✓" : "✗"),
+      h("div", {}, `«${x.r.t}» — ${name(x.r.id)}`, x.pick !== x.r.id ? h("span", {}, ` · ты выбрал(а) ${name(x.pick)}`) : ""),
+    ))),
+    h("div", { class: "row" }, h("button", { class: "btn", onclick: newGame }, "Сыграть ещё"),
+      h("a", { class: "btn ghost", href: "v1-map.html", style: "text-decoration:none" }, "К карте")),
+    h("p", { class: "note" }, "Почему трудно: у многих групп одни и те же ходы. Ля минор — фа — ре минор — ми есть в каждой двенадцатой песне русского рока.")));
+}
+intro();
+</script>
+</body>
+</html>

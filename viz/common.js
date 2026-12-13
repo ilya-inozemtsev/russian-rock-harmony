@@ -66,7 +66,7 @@ const artistById = Object.fromEntries(D.artists.map(a => [a.id, a]));
 
 // --- минималистичный сайт ------------------------------------------------------
 function header(active) {
-  const links = [["v1-map.html", "Карта"], ["#how", "Как считаем"]];
+  const links = [["v1-map.html", "Карта"], ["quiz.html", "Угадай группу"], ["v1-map.html#how", "Как считаем"]];
   return h("header", { class: "top" },
     h("a", { class: "brand", href: "v1-map.html" }, "Гармония русского рока"),
     h("nav", { class: "menu" }, ...links.map(([href, t]) => h("a", { href, class: href === active ? "on" : "" }, t))));
