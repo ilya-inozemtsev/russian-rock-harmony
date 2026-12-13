@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Гармония русского рока — карта</title>
-<link rel="stylesheet" href="../site.css?v=21">
+<link rel="stylesheet" href="../site.css?v=22">
 <style>
   .layout { display: grid; grid-template-columns: 1fr; gap: 28px; }
   .layout.open { grid-template-columns: 1fr 320px; }
@@ -40,10 +40,32 @@
   .groups button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   .tip .ts { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,.15); }
   .tip .ts span { color: #bdbdbd; }
-  .groups button.bench.on { background: var(--card); color: var(--accent-2); border-color: var(--accent-2); }
-  .lbl.bm { fill: var(--accent-2); font-style: italic; }
+  .cmp { margin-top: 44px; }
+  .cmp h2, .board h2 { font-size: 24px; letter-spacing: -0.02em; margin: 0 0 6px; }
+  .cmp .sub { color: var(--ink-2); font-size: 14px; margin-bottom: 14px; }
+  .cmp .pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 18px; }
+  .cmp .pick .who { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; border: 1px solid var(--rule); background: var(--card); border-radius: 999px; padding: 6px 8px 6px 12px; }
+  .cmp .pick .who i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .cmp .pick .who button { border: 0; background: none; color: var(--ink-3); font-size: 16px; cursor: pointer; line-height: 1; }
+  .cmp .search { margin: 0; max-width: 260px; flex: 1; }
+  .cmp .search input { padding: 8px 12px; font-size: 14px; }
+  .cmp .search .sugg { top: 42px; }
+  .cmp table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
+  .cmp th { text-align: left; font-weight: 600; padding: 0 12px 10px 0; font-size: 15px; }
+  .cmp th i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 7px; }
+  .cmp td { padding: 10px 12px 10px 0; border-top: 1px solid var(--rule); vertical-align: top; }
+  .cmp td.k { color: var(--ink-2); width: 190px; font-size: 13px; }
+  .cmp .big { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .cmp .small { color: var(--ink-2); font-size: 12px; }
+  .cmp .mix { display: flex; height: 10px; border-radius: 5px; overflow: hidden; gap: 2px; margin: 4px 0 6px; }
+  .cmp .mix b { display: block; height: 100%; }
+  .cmp .legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--ink-2); }
+  .cmp .legend span::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; background: var(--c); }
+  .cmp .chord { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+  .cmp .degs { display: flex; flex-wrap: wrap; gap: 4px; }
+  .cmp .degs span { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--bg); border: 1px solid var(--rule); border-radius: 6px; padding: 2px 6px; }
+  .panel .add { margin-top: 18px; font: inherit; font-size: 13px; border: 1px solid var(--accent); color: var(--accent); background: var(--card); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
   .board { margin-top: 44px; }
-  .board h2 { font-size: 24px; letter-spacing: -0.02em; margin: 0 0 6px; }
   .board .sub { color: var(--ink-2); font-size: 14px; margin-bottom: 16px; }
   .board .sort { display: flex; gap: 6px; margin-bottom: 14px; }
   .board .sort button, .board .all { font: inherit; font-size: 13px; border: 1px solid var(--rule); background: var(--card); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
@@ -69,9 +91,9 @@
 </head>
 <body>
 <div class="wrap" id="app"></div>
-<script src="data.js?v=21"></script>
-<script src="../common.js?v=21"></script>
-<script src="bench.js?v=21"></script>
+<script src="data.js?v=22"></script>
+<script src="../common.js?v=22"></script>
+<script src="profiles.js?v=22"></script>
 <script>
 const app = document.getElementById("app");
 const tip = tooltip();
@@ -85,7 +107,6 @@ app.append(header("v1-map.html"),
 const shownOnMap = a => a.eligibility === "ok" && a.eff_vocab_chords_mean != null && a.surprise_mean != null &&
   !a.flags.includes("non_ru") && !a.flags.includes("origin_unverified");
 const arts = D.artists.filter(shownOnMap);
-const BENCH = (window.RRH_BENCH || []).map(b => ({ ...b, bench: true }));  // зарубежные ориентиры (Chordonomicon)
 const onMap = new Set(arts.map(a => a.id));
 const xOf = a => a.eff_vocab_chords_mean, yOf = a => a.surprise_mean;
 
@@ -95,7 +116,9 @@ const pX = pctFn(arts.map(xOf)), pY = pctFn(arts.map(yOf));
 const median = v => { const s = [...v].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
 const mx = median(arts.map(xOf)), my = median(arts.map(yOf));
 
-const st = { sel: null, q: "", bench: true, sort: "x", all: false };
+const st = { sel: null, q: "", sort: "x", all: false, cmp: [] };
+const CMP_COLORS = ["#257de0", "#f47230", "#2a9d6f"];
+const cmpColor = a => { const i = st.cmp.indexOf(a.id); return i < 0 ? null : CMP_COLORS[i]; };
 const searchIn = h("input", { type: "search", placeholder: "Найти группу — Кино, Аквариум, Земфира…", autocomplete: "off" });
 const sugg = h("div", { class: "sugg" });
 app.append(h("div", { class: "search" }, searchIn, sugg));
@@ -125,8 +148,6 @@ function renderGroups() {
   for (const g of GROUPS) grpBar.append(h("button", { class: st.grp === g.k ? "on" : "",
     onclick: () => { st.grp = st.grp === g.k ? null : g.k; const u = new URL(location);
       st.grp ? u.searchParams.set("g", st.grp) : u.searchParams.delete("g"); history.replaceState(null, "", u); renderGroups(); draw(); renderBoard(); } }, g.t));
-  if (BENCH.length) grpBar.append(h("button", { class: "bench" + (st.bench ? " on" : ""), title: "Зарубежные группы для сравнения",
-    onclick: () => { st.bench = !st.bench; renderGroups(); draw(); renderBoard(); } }, "◯ Зарубежные ориентиры"));
   const g = GROUPS.find(g => g.k === st.grp);
   if (g) grpBar.append(h("span", { class: "note" }, `${arts.filter(g.f).length} из ${arts.length} групп ${g.note}`));
 }
@@ -143,6 +164,8 @@ stage.append(h("div", { class: "zoom" },
 const W = 1100, H = 560, L = 30, R = 10, Tp = 10, B = 34;
 const svg = svgEl("svg", { id: "plot", viewBox: `0 0 ${W} ${H}`, width: "100%" }, stage);
 stage.append(h("div", { class: "hint" }, "Колесо — приблизить, перетаскивание — сдвинуть, двойной клик — показать всё."));
+const cmpBox = h("section", { class: "cmp", id: "compare" });
+app.append(cmpBox);
 const board = h("section", { class: "board" });
 app.append(board);
 app.append(howSection());
@@ -153,7 +176,6 @@ const xs = arts.map(xOf), ys = arts.map(yOf);
 const box = (lo, hi, pad) => { const x0 = qtl(xs, lo), x1 = qtl(xs, hi), y0 = qtl(ys, lo), y1 = qtl(ys, hi);
   return { x0: x0 - (x1 - x0) * pad, x1: x1 + (x1 - x0) * pad, y0: y0 - (y1 - y0) * pad, y1: y1 + (y1 - y0) * pad }; };
 const home = box(0.01, 0.99, 0.06), full = box(0, 1, 0.04);
-for (const b of BENCH) { full.x0 = Math.min(full.x0, xOf(b) - 1); full.x1 = Math.max(full.x1, xOf(b) + 1); full.y0 = Math.min(full.y0, yOf(b) - 0.2); full.y1 = Math.max(full.y1, yOf(b) + 0.2); }
 let dom = { ...home };
 const rOf = a => 2.5 + Math.sqrt(a.pop || 1) * 1.15;
 const norm = s => s.toLowerCase().replace(/ё/g, "е");
@@ -183,35 +205,22 @@ function draw() {
   const g = svgEl("g", { "clip-path": "url(#clip)" }, svg);
   const hits = new Set(matches(st.q).map(a => a.id));
   const G = GROUPS.find(g => g.k === st.grp), inG = a => !!G && G.f(a);
-  const dim = hits.size > 0 || st.sel || G;
-  const focus = a => a.id === st.sel || hits.has(a.id);
+  const dim = hits.size > 0 || st.sel || G || st.cmp.length > 0;
+  const focus = a => a.id === st.sel || hits.has(a.id) || st.cmp.includes(a.id);
   const sc = Math.min(1.6, Math.pow(zoom, 0.25));
   const order = [...arts].sort((a, b) => (focus(a) - focus(b)) || (inG(a) - inG(b)) || (b.pop - a.pop));
   for (const a of order) {
     const f = focus(a) || inG(a);
     const dot = svgEl("circle", { cx: X(xOf(a)), cy: Y(yOf(a)), r: rOf(a) * sc * (focus(a) ? 1.25 : 1),
-      fill: f ? "var(--accent)" : "var(--dot)", stroke: "var(--bg)", "stroke-width": 1.5,
+      fill: cmpColor(a) || (f ? "var(--accent)" : "var(--dot)"), stroke: "var(--bg)", "stroke-width": 1.5,
       opacity: dim && !f ? (G ? 0.3 : 0.45) : 1, class: "dot" }, g);
     const extra = st.grp === "nashe" && NASHE[a.name] ? `<br><small>песен в годовых итогах: ${NASHE[a.name]}</small>` : "";
     dot.addEventListener("mousemove", ev => tip.show(ev, `<b>${a.name}</b><br><small>${[a.city, years(a)].filter(Boolean).join(" · ")}</small>${extra}${tipSongs(a)}`));
     dot.addEventListener("mouseleave", tip.hide);
     dot.addEventListener("click", ev => { ev.stopPropagation(); select(a.id, false); });
   }
-  // зарубежные ориентиры — пустые оранжевые кольца с подписью
-  const placed = [];
-  if (st.bench) for (const b of BENCH) {
-    const x = X(xOf(b)), y = Y(yOf(b)), r = 5 * sc;
-    const ring = svgEl("circle", { cx: x, cy: y, r, fill: "var(--bg)", "fill-opacity": 0.6, stroke: "var(--accent-2)", "stroke-width": 2, class: "dot bm" }, g);
-    ring.addEventListener("mousemove", ev => tip.show(ev, `<b>${esc(b.name)}</b><br><small>зарубежный ориентир · ${b.n_songs} ${plural(b.n_songs, "песня", "песни", "песен")}</small>` +
-      `<div class="ts"><small>Разнообразие больше, чем у ${pX(xOf(b))}% наших групп<br>Неожиданность выше, чем у ${pY(yOf(b))}%</small></div>`));
-    ring.addEventListener("mouseleave", tip.hide);
-    if (x < L || x > W - R - 40 || y < Tp + 24 || y > H - B - 4) continue;
-    const lx = x + r + 4, ly = y + 4, bx = { x: lx, y: ly - 11, w: b.name.length * 6.6, h: 14 };
-    if (placed.some(p => bx.x < p.x + p.w && bx.x + bx.w > p.x && bx.y < p.y + p.h && bx.y + bx.h > p.y)) continue;
-    placed.push(bx);
-    svgEl("text", { x: lx, y: ly, class: "lbl bm" }, g).textContent = b.name;
-  }
   // подписи: самые известные; при приближении — больше
+  const placed = [];
   const minPop = zoom >= 8 ? 0 : zoom >= 4 ? 5 : zoom >= 2 ? 10 : 16;
   const lab = arts.filter(a => focus(a) || (G ? inG(a) && (st.grp === "nashe" || a.pop >= minPop)
     : (!dim && a.pop >= minPop) || (dim && zoom >= 2 && a.pop >= minPop))).sort((a, b) => (focus(b) - focus(a)) || (b.pop - a.pop));
@@ -337,6 +346,63 @@ function renderPanel(a) {
     .map(b => [b, Math.hypot((xOf(b) - xOf(a)) / sx, (yOf(b) - yOf(a)) / sy)]).sort((p, q) => p[1] - q[1]).slice(0, 5);
   panel.append(h("div", { class: "near" }, h("div", { class: "k" }, "Похожие по гармонии"),
     h("div", { class: "chips" }, ...near.map(([b]) => h("button", { onclick: () => select(b.id, true) }, b.name)))));
+  if (!st.cmp.includes(a.id)) panel.append(h("button", { class: "add", onclick: () => { addCmp(a.id); cmpBox.scrollIntoView({ behavior: "smooth", block: "start" }); } },
+    st.cmp.length ? `Сравнить с ${st.cmp.map(id => artistById[id].name).join(", ")}` : "Сравнить с другой группой"));
+}
+
+// --- сравнение групп ---------------------------------------------------------------
+const P = window.RRH_PROFILES || {};
+// ступень → аккорд в до мажоре / до миноре (одна тоника для всех, чтобы ступени сравнивались)
+const degChord = t => { const m = t.match(/^(b|#)?(VII|VI|IV|V|III|II|I|vii|vi|iv|v|iii|ii|i)(.*)$/); if (!m) return t;
+  const n = _NOTES[((_DEG[m[2].toUpperCase()] + (m[1] === "b" ? -1 : m[1] === "#" ? 1 : 0)) % 12 + 12) % 12];
+  const suf = m[3].replace(/^o7$/, "dim7").replace(/^o$/, "dim").replace(/^ø7?$/, "m7b5");
+  return n + (m[2] === m[2].toUpperCase() ? "" : (suf.startsWith("dim") || suf.startsWith("m7b5") ? "" : "m")) + suf; };
+const MIX = [["мажор", "#257de0"], ["минор", "#7fb2ee"], ["септ", "#f47230"], ["квинта", "#a3a19b"], ["задерж.", "#c9a227"], ["уменьш./увелич.", "#2a9d6f"], ["другие", "#ddd9d0"]];
+function saveCmp() { const u = new URL(location); st.cmp.length ? u.searchParams.set("cmp", st.cmp.map(id => artistById[id].name).join("|")) : u.searchParams.delete("cmp"); history.replaceState(null, "", u); }
+function addCmp(id) { if (!onMap.has(id) || st.cmp.includes(id)) return; if (st.cmp.length >= 3) st.cmp.shift(); st.cmp.push(id); saveCmp(); renderCmp(); draw(); if (st.sel) renderPanel(artistById[st.sel]); }
+function delCmp(id) { st.cmp = st.cmp.filter(x => x !== id); saveCmp(); renderCmp(); draw(); if (st.sel) renderPanel(artistById[st.sel]); }
+function renderCmp() {
+  cmpBox.innerHTML = "";
+  cmpBox.append(h("h2", {}, "Сравнить группы"),
+    h("div", { class: "sub" }, "До трёх групп рядом: из чего сделана их гармония. Добавить можно здесь или кнопкой в карточке группы."));
+  const inp = h("input", { type: "search", placeholder: st.cmp.length >= 3 ? "Заменить первую группу…" : "Добавить группу…", autocomplete: "off" });
+  const sg = h("div", { class: "sugg" });
+  inp.addEventListener("input", () => {
+    const l = matches(inp.value).filter(a => onMap.has(a.id) && !st.cmp.includes(a.id)).sort((a, b) => b.pop - a.pop).slice(0, 8);
+    sg.innerHTML = ""; sg.style.display = inp.value.trim() ? "block" : "none";
+    if (!l.length) sg.append(h("div", {}, "Нет такой группы на карте"));
+    l.forEach(a => sg.append(h("div", { onmousedown: e => { e.preventDefault(); addCmp(a.id); } }, h("span", {}, a.name), h("small", {}, a.city || years(a)))));
+  });
+  inp.addEventListener("blur", () => setTimeout(() => sg.style.display = "none", 150));
+  cmpBox.append(h("div", { class: "pick" },
+    ...st.cmp.map(id => h("span", { class: "who" }, h("i", { style: `background:${cmpColor(artistById[id])}` }), artistById[id].name,
+      h("button", { title: "Убрать", onclick: () => delCmp(id) }, "×"))),
+    h("div", { class: "search" }, inp, sg)));
+  if (!st.cmp.length) {
+    cmpBox.append(h("div", { class: "chips" }, h("span", { class: "muted" }, "Например: "),
+      ...[["Кино", "Аквариум"], ["ДДТ", "Гражданская оборона"], ["Машина времени", "Несчастный случай"]].map(pair =>
+        h("button", { onclick: () => pair.forEach(n => { const a = arts.find(x => x.name === n); if (a) addCmp(a.id); }) }, pair.join(" и ")))));
+    return;
+  }
+  const A = st.cmp.map(id => artistById[id]);
+  const fmt = v => v.toFixed(1).replace(".", ",");
+  const row = (k, f) => h("tr", {}, h("td", { class: "k" }, k), ...A.map(a => h("td", {}, f(a, P[a.id] || {}))));
+  const big = (v, small) => h("div", {}, h("div", { class: "big" }, v), small ? h("div", { class: "small" }, small) : "");
+  cmpBox.append(h("table", {},
+    h("thead", {}, h("tr", {}, h("th", {}, ""), ...A.map(a => h("th", {}, h("i", { style: `background:${cmpColor(a)}` }), a.name)))),
+    h("tbody", {},
+      row("Песен с аккордами", a => big(String(a.n_songs))),
+      row("Разнообразие аккордов", a => big(fmt(xOf(a)), `больше, чем у ${pX(xOf(a))}% групп`)),
+      row("Неожиданность ходов", a => big(fmt(yOf(a)), `выше, чем у ${pY(yOf(a))}% групп`)),
+      row("Разных аккордов в типичной песне", (a, p) => big(p.per_song != null ? String(p.per_song).replace(".", ",") : "—")),
+      row("Песен в миноре", (a, p) => big(p.minor != null ? Math.round(p.minor * 100) + "%" : "—")),
+      row("Из чего аккорды", (a, p) => !p.q ? "—" : h("div", {},
+        h("div", { class: "mix" }, ...MIX.filter(([k]) => p.q[k] > 0.004).map(([k, c]) => h("b", { title: `${k}: ${Math.round(p.q[k] * 100)}%`, style: `width:${p.q[k] * 100}%;background:${c}` }))),
+        h("div", { class: "legend" }, ...MIX.filter(([k]) => p.q[k] >= 0.02).map(([k, c]) => h("span", { style: `--c:${c}` }, `${k} ${Math.round(p.q[k] * 100)}%`))))),
+      row("Любимые аккорды (если песня в до)", (a, p) => !p.deg ? "—" : h("div", { class: "degs" }, ...p.deg.slice(0, 6).map(([t, v]) => h("span", { title: `${Math.round(v * 100)}% всех аккордов` }, degChord(t))))),
+      row("Частые ходы", (a, p) => !p.loops ? "—" : h("div", {}, ...p.loops.map(([l, v]) => h("div", {}, h("span", { class: "chord" }, romanToChords(l)), h("span", { class: "small" }, ` · в ${Math.round(v * 100)}% песен`))))),
+      row("Самая простая песня", a => a.extremes ? big(a.extremes.simple.t, `${a.extremes.simple.d} ${plural(a.extremes.simple.d, "аккорд", "аккорда", "аккордов")}`) : "—"),
+      row("Самая сложная песня", a => a.extremes ? big(a.extremes.complex.t, `${a.extremes.complex.d} ${plural(a.extremes.complex.d, "аккорд", "аккорда", "аккордов")}`) : "—"))));
 }
 
 // --- лидерборд -------------------------------------------------------------------
@@ -344,7 +410,7 @@ function renderBoard() {
   const G = GROUPS.find(g => g.k === st.grp);
   const key = st.sort === "x" ? xOf : yOf;
   const pool = arts.filter(a => !G || G.f(a));
-  const rows = [...pool, ...(st.bench ? BENCH : [])].sort((a, b) => key(b) - key(a));
+  const rows = [...pool].sort((a, b) => key(b) - key(a));
   const mxX = Math.max(...rows.map(xOf)), mxY = Math.max(...rows.map(yOf));
   const fmt = v => v.toFixed(1).replace(".", ",");
   let rank = 0;
@@ -361,8 +427,7 @@ function renderBoard() {
   }));
   board.innerHTML = "";
   board.append(h("h2", {}, "Лидерборд"),
-    h("div", { class: "sub" }, (G ? `Выборка «${G.t}»: ${pool.length} групп. ` : `${pool.length} групп на карте. `) +
-      (st.bench ? "Оранжевым — зарубежные ориентиры: у них нет места в рейтинге, аккорды взяты из датасета Chordonomicon (разборы Ultimate Guitar), а не с AmDm." : "")),
+    h("div", { class: "sub" }, (G ? `Выборка «${G.t}»: ${pool.length} групп.` : `${pool.length} групп на карте.`)),
     h("div", { class: "sort" },
       h("button", { class: st.sort === "x" ? "on" : "", onclick: () => { st.sort = "x"; renderBoard(); } }, "По разнообразию аккордов"),
       h("button", { class: st.sort === "y" ? "on" : "", onclick: () => { st.sort = "y"; renderBoard(); } }, "По неожиданности")),
@@ -373,8 +438,11 @@ function renderBoard() {
 
 const g0 = new URLSearchParams(location.search).get("g");
 if (GROUPS.some(g => g.k === g0)) st.grp = g0;
+const c0 = new URLSearchParams(location.search).get("cmp");
+if (c0) for (const n of c0.split("|")) { const a = arts.find(x => x.name === n); if (a && st.cmp.length < 3) st.cmp.push(a.id); }
 renderGroups();
 draw();
+renderCmp();
 renderBoard();
 const q0 = new URLSearchParams(location.search).get("q");
 if (q0) { const a = matches(q0).sort((x, y) => onMap.has(y.id) - onMap.has(x.id) || y.pop - x.pop)[0]; if (a) select(a.id, true); }

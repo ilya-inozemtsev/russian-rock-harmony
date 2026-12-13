@@ -430,6 +430,8 @@ def cmd_export(_):
             t = t.replace('href="site.css', 'href="../site.css').replace('src="common.js', 'src="../common.js')
             (VIZ / page).write_text(t)
         (VIZ / "index.html").write_text('<!DOCTYPE html><meta http-equiv="refresh" content="0; url=v1-map.html">')
+        from . import profiles  # профили для блока «Сравнить группы»
+        profiles.main()
 
 
 COMMANDS = {
