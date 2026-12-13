@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Гармония русского рока — карта</title>
-<link rel="stylesheet" href="../site.css?v=18">
+<link rel="stylesheet" href="../site.css?v=19">
 <style>
   .layout { display: grid; grid-template-columns: 1fr; gap: 28px; }
   .layout.open { grid-template-columns: 1fr 320px; }
@@ -34,13 +34,18 @@
   #plot.drag { cursor: grabbing; }
   .dot { cursor: pointer; }
   .stage .zoom { top: -58px; right: 0; }
+  .groups { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 22px; }
+  .groups button { font: inherit; font-size: 13px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+  .groups button:hover { border-color: var(--ink-3); }
+  .groups button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .groups .note { font-size: 13px; color: var(--ink-2); margin-left: 6px; }
   @media (max-width: 960px) { .layout.open { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <div class="wrap" id="app"></div>
-<script src="data.js?v=18"></script>
-<script src="../common.js?v=18"></script>
+<script src="data.js?v=19"></script>
+<script src="../common.js?v=19"></script>
 <script>
 const app = document.getElementById("app");
 const tip = tooltip();
@@ -67,6 +72,35 @@ const st = { sel: null, q: "" };
 const searchIn = h("input", { type: "search", placeholder: "Найти группу — Кино, Аквариум, Земфира…", autocomplete: "off" });
 const sugg = h("div", { class: "sugg" });
 app.append(h("div", { class: "search" }, searchIn, sugg));
+
+// --- выборки: десятилетия и фавориты «Нашего радио» --------------------------------
+// десятилетие — группа активна хотя бы часть этих лет (начала до конца десятилетия и не распалась до его начала)
+const activeIn = d => a => a.begin && a.begin <= d + 9 && (a.end == null || a.end >= d);
+// годовые итоги «Чартовой дюжины» 1999–2004, пока хит-парад вёл Михаил Козырев (ушёл 1 февраля 2005).
+// Число — сколько песен группы попало в годовые топ-13. Сольные песни лидеров засчитаны группам:
+// Александр Васильев → Сплин, Борис Гребенщиков → Аквариум, Евгений Хавтан → Браво.
+const NASHE = { "Земфира": 6, "Сплин": 8, "ДДТ": 6, "Ария": 5, "Король и Шут": 4, "Би-2": 4, "Чайф": 3,
+  "Ночные снайперы": 3, "Вячеслав Бутусов": 3, "Ю-Питер": 2, "Браво": 3, "Кукрыниксы": 2, "Ленинград": 2,
+  "Lumen": 2, "Пилот": 2, "Танцы Минус": 1, "Ногу Свело!": 1, "Алиса": 1, "7Б": 1, "Чичерина": 1,
+  "Тараканы!": 1, "Сурганова и Оркестр": 1, "Кипелов": 1, "Мёртвые Дельфины": 1, "Пикник": 1, "Дельфин": 1, "Аквариум": 1 };
+const GROUPS = [
+  { k: "90", t: "90-е", f: activeIn(1990), note: "играли в 1990-х" },
+  { k: "00", t: "2000-е", f: activeIn(2000), note: "играли в 2000-х" },
+  { k: "10", t: "2010-е", f: activeIn(2010), note: "играли в 2010-х" },
+  { k: "20", t: "2020-е", f: activeIn(2020), note: "играют в 2020-х" },
+  { k: "nashe", t: "Фавориты «Нашего радио» 1999–2004", f: a => a.name in NASHE,
+    note: "попадали в годовые итоги «Чартовой дюжины» при Козыреве" },
+];
+const grpBar = h("div", { class: "groups" });
+app.append(grpBar);
+function renderGroups() {
+  grpBar.innerHTML = "";
+  for (const g of GROUPS) grpBar.append(h("button", { class: st.grp === g.k ? "on" : "",
+    onclick: () => { st.grp = st.grp === g.k ? null : g.k; const u = new URL(location);
+      st.grp ? u.searchParams.set("g", st.grp) : u.searchParams.delete("g"); history.replaceState(null, "", u); renderGroups(); draw(); } }, g.t));
+  const g = GROUPS.find(g => g.k === st.grp);
+  if (g) grpBar.append(h("span", { class: "note" }, `${arts.filter(g.f).length} из ${arts.length} групп ${g.note}`));
+}
 
 const layout = h("div", { class: "layout" });
 const stage = h("div", { class: "stage" });
@@ -116,23 +150,26 @@ function draw() {
 
   const g = svgEl("g", { "clip-path": "url(#clip)" }, svg);
   const hits = new Set(matches(st.q).map(a => a.id));
-  const dim = hits.size > 0 || st.sel;
+  const G = GROUPS.find(g => g.k === st.grp), inG = a => !!G && G.f(a);
+  const dim = hits.size > 0 || st.sel || G;
   const focus = a => a.id === st.sel || hits.has(a.id);
   const sc = Math.min(1.6, Math.pow(zoom, 0.25));
-  const order = [...arts].sort((a, b) => (focus(a) - focus(b)) || (b.pop - a.pop));
+  const order = [...arts].sort((a, b) => (focus(a) - focus(b)) || (inG(a) - inG(b)) || (b.pop - a.pop));
   for (const a of order) {
-    const f = focus(a);
-    const dot = svgEl("circle", { cx: X(xOf(a)), cy: Y(yOf(a)), r: rOf(a) * sc * (f ? 1.25 : 1),
+    const f = focus(a) || inG(a);
+    const dot = svgEl("circle", { cx: X(xOf(a)), cy: Y(yOf(a)), r: rOf(a) * sc * (focus(a) ? 1.25 : 1),
       fill: f ? "var(--accent)" : "var(--dot)", stroke: "var(--bg)", "stroke-width": 1.5,
-      opacity: dim && !f ? 0.45 : 1, class: "dot" }, g);
-    dot.addEventListener("mousemove", ev => tip.show(ev, `<b>${a.name}</b><br><small>${[a.city, years(a)].filter(Boolean).join(" · ")}</small>`));
+      opacity: dim && !f ? (G ? 0.3 : 0.45) : 1, class: "dot" }, g);
+    const extra = st.grp === "nashe" && NASHE[a.name] ? `<br><small>песен в годовых итогах: ${NASHE[a.name]}</small>` : "";
+    dot.addEventListener("mousemove", ev => tip.show(ev, `<b>${a.name}</b><br><small>${[a.city, years(a)].filter(Boolean).join(" · ")}</small>${extra}`));
     dot.addEventListener("mouseleave", tip.hide);
     dot.addEventListener("click", ev => { ev.stopPropagation(); select(a.id, false); });
   }
   // подписи: самые известные; при приближении — больше
   const placed = [];
   const minPop = zoom >= 8 ? 0 : zoom >= 4 ? 5 : zoom >= 2 ? 10 : 16;
-  const lab = arts.filter(a => focus(a) || (!dim && a.pop >= minPop) || (dim && zoom >= 2 && a.pop >= minPop)).sort((a, b) => (focus(b) - focus(a)) || (b.pop - a.pop));
+  const lab = arts.filter(a => focus(a) || (G ? inG(a) && (st.grp === "nashe" || a.pop >= minPop)
+    : (!dim && a.pop >= minPop) || (dim && zoom >= 2 && a.pop >= minPop))).sort((a, b) => (focus(b) - focus(a)) || (b.pop - a.pop));
   for (const a of lab) {
     const x = X(xOf(a)), y = Y(yOf(a));
     if (x < L || x > W - R - 40 || y < Tp + 24 || y > H - B - 4) continue;
@@ -253,6 +290,9 @@ function renderPanel(a) {
     h("div", { class: "chips" }, ...near.map(([b]) => h("button", { onclick: () => select(b.id, true) }, b.name)))));
 }
 
+const g0 = new URLSearchParams(location.search).get("g");
+if (GROUPS.some(g => g.k === g0)) st.grp = g0;
+renderGroups();
 draw();
 const q0 = new URLSearchParams(location.search).get("q");
 if (q0) { const a = matches(q0).sort((x, y) => onMap.has(y.id) - onMap.has(x.id) || y.pop - x.pop)[0]; if (a) select(a.id, true); }
