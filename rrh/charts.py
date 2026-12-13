@@ -1,10 +1,9 @@
-"""Хит-парады → популярность групп по десятилетиям и хит-парад самых сложных хитов.
+"""Хит-парады → хит-парад самых сложных (и самых простых) хитов.
 
 Источники:
   data/charts/soundtrack_years/*.json — база проекта «Саундтрек» (dkdanceblog.github.io/soundtrack):
       на каждую дату — песня из ближайшего выпуска хит-парада и другие песни того же выпуска,
       с источником (МК, «Хит-парад двух столиц», «Золотой граммофон», «Чартова дюжина», 2М, iTunes, стриминги…).
-  data/charts/chartova_yearend.csv — годовые итоги «Чартовой дюжины» 1999–2025 (Википедия).
 
     RRH_MODE=real python3 -m rrh.charts   → viz/real/charts.js
 """
@@ -22,8 +21,6 @@ CH = ROOT / "data" / "charts"
 DATA = ROOT / "data_real"
 VIZ = ROOT / "viz" / "real"
 SITE = "https://dkdanceblog.github.io/soundtrack/"
-WIKI = "https://ru.wikipedia.org/wiki/Чартова_дюжина"
-TOP_PER_DECADE = 20
 MIN_LEN = 12  # короткие разборы в хит-парад не берём
 
 
@@ -54,13 +51,7 @@ def chart_rows():
             rows.append({"year": y, "artist": e["artist"], "title": e["title"], "win": 1, **src})
             for a in e.get("alternatives") or []:
                 rows.append({"year": y, "artist": a.get("artist"), "title": a.get("title"), "win": 0, **src})
-    df = pd.DataFrame(rows)
-    ce = pd.read_csv(CH / "chartova_yearend.csv")
-    ce = ce[ce["rank"] <= 13]
-    df = pd.concat([df, pd.DataFrame({"year": ce.year, "artist": ce.artist, "title": ce.title, "win": 0,
-                                      "src": "«Чартова дюжина» (Наше радио), итоги года", "url": WIKI,
-                                      "date": ce.year.astype(str), "page": WIKI})])
-    return df
+    return pd.DataFrame(rows)
 
 
 def main():
@@ -83,20 +74,9 @@ def main():
     df = chart_rows()
     df["aid"] = df.artist.map(ids)
     df = df[df.aid.str.len() > 0].explode("aid")
-    df["dec"] = df.year // 10 * 10
     df["tkey"] = df.title.map(norm_title)
 
-    # 1) популярность по десятилетиям: сколько разных песен группы в чартах + дни лидерства
-    pop = {}
-    for dec, g in df.groupby("dec"):
-        songs = g.drop_duplicates(["aid", "tkey"]).groupby("aid").size()
-        wins = g[g.win == 1].groupby("aid").size()
-        s = pd.DataFrame({"songs": songs, "wins": wins}).fillna(0)
-        s["score"] = s.songs + s.wins / 100
-        s = s.sort_values("score", ascending=False).head(TOP_PER_DECADE)
-        pop[str(int(dec))] = [{"id": i, "songs": int(r.songs)} for i, r in s.iterrows()]
-
-    # 2) сложность хитов: песни из чартов, для которых есть наш разбор
+    # сложность хитов: песни из чартов, для которых есть наш разбор
     ss = pd.read_csv(DATA / "scores_songs.csv", usecols=["song_id", "artist_id", "title", "surprise", "seq"]).dropna(subset=["seq"])
     ss["seq"] = ss.seq.str.split(" ")
     ss = ss[ss.seq.str.len() >= MIN_LEN].copy()
@@ -125,10 +105,9 @@ def main():
                      "start": " – ".join(seq[:6])})
     hits.sort(key=lambda h: -h["score"])
     n_chart = first.shape[0]
-    out = {"pop": pop, "hits": hits, "n_chart_songs": int(n_chart), "n_hits": len(hits)}
+    out = {"hits": hits, "n_chart_songs": int(n_chart), "n_hits": len(hits)}
     (VIZ / "charts.js").write_text("window.RRH_CHARTS = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n")
-    print(f"charts: песен групп с карты в чартах {n_chart}, с разбором {len(hits)}; "
-          + ", ".join(f"{d}: {len(v)}" for d, v in pop.items()))
+    print(f"charts: песен групп с карты в чартах {n_chart}, с разбором {len(hits)}")
 
 
 if __name__ == "__main__":

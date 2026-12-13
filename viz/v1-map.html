@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Гармония русского рока — карта</title>
-<link rel="stylesheet" href="site.css?v=23">
+<link rel="stylesheet" href="site.css?v=24">
 <style>
   .layout { display: grid; grid-template-columns: 1fr; gap: 28px; }
   .layout.open { grid-template-columns: 1fr 320px; }
@@ -34,10 +34,6 @@
   #plot.drag { cursor: grabbing; }
   .dot { cursor: pointer; }
   .stage .zoom { top: -58px; right: 0; }
-  .groups { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 22px; padding-right: 120px; }
-  .groups button { font: inherit; font-size: 13px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
-  .groups button:hover { border-color: var(--ink-3); }
-  .groups button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   .tip .ts { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,.15); }
   .tip .ts span { color: #bdbdbd; }
   .hits { margin-top: 44px; }
@@ -48,6 +44,12 @@
   .hits .tabs button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
   .hits .tabs .sep { width: 12px; }
   .hits ol { list-style: none; margin: 0; padding: 0; }
+  .hits .jump { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .hits .jump button { font: inherit; font-size: 12px; font-weight: 600; padding: 5px 9px; border-radius: 7px; border: 1px solid var(--rule); background: var(--card); cursor: pointer; font-variant-numeric: tabular-nums; }
+  .hits .jump button.on { border-color: var(--ink); background: var(--ink); color: #fff; }
+  .hits .pager { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 14px; font-size: 13px; color: var(--ink-2); border-top: 1px solid var(--rule); }
+  .hits .pager button { font: inherit; font-size: 13px; font-weight: 600; padding: 7px 14px; border-radius: 8px; border: 1px solid var(--rule); background: var(--card); cursor: pointer; }
+  .hits .pager button:disabled { opacity: .4; cursor: default; }
   .hits li { display: grid; grid-template-columns: 34px 1fr 150px; gap: 12px; padding: 12px 0; border-top: 1px solid var(--rule); align-items: start; }
   .hits .r { font-size: 20px; font-weight: 600; color: var(--ink-3); font-variant-numeric: tabular-nums; }
   .hits .t { font-size: 16px; font-weight: 600; }
@@ -99,23 +101,19 @@
   .board td.c { color: var(--ink-2); width: 60px; text-align: right; font-variant-numeric: tabular-nums; }
   .board tr.row { cursor: pointer; }
   .board tr.row:hover td { background: var(--card); }
-  .board tr.bm td { color: var(--accent-2); font-style: italic; }
-  .board tr.bm td.n { font-style: normal; }
   .board .val { display: flex; align-items: center; gap: 8px; }
   .board .val i { display: block; height: 6px; border-radius: 3px; background: var(--accent); }
-  .board tr.bm .val i { background: var(--accent-2); }
   .board .val span { font-variant-numeric: tabular-nums; min-width: 36px; }
   .board .all { margin-top: 14px; }
-  .groups .note { font-size: 13px; color: var(--ink-2); margin-left: 6px; }
   @media (max-width: 960px) { .layout.open { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <div class="wrap" id="app"></div>
-<script src="data.js?v=23"></script>
-<script src="common.js?v=23"></script>
-<script src="profiles.js?v=23"></script>
-<script src="charts.js?v=23"></script>
+<script src="data.js?v=24"></script>
+<script src="common.js?v=24"></script>
+<script src="profiles.js?v=24"></script>
+<script src="charts.js?v=24"></script>
 <script>
 const app = document.getElementById("app");
 const tip = tooltip();
@@ -138,48 +136,14 @@ const pX = pctFn(arts.map(xOf)), pY = pctFn(arts.map(yOf));
 const median = v => { const s = [...v].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
 const mx = median(arts.map(xOf)), my = median(arts.map(yOf));
 
-const st = { sel: null, q: "", sort: "x", all: false, cmp: [], hd: "all", hmode: "hard" };
+const st = { sel: null, q: "", sort: "x", all: false, cmp: [], hd: "all", hmode: "hard", hpage: 0 };
 const CMP_COLORS = ["#257de0", "#f47230", "#2a9d6f"];
 const cmpColor = a => { const i = st.cmp.indexOf(a.id); return i < 0 ? null : CMP_COLORS[i]; };
 const searchIn = h("input", { type: "search", placeholder: "Найти группу — Кино, Аквариум, Земфира…", autocomplete: "off" });
 const sugg = h("div", { class: "sugg" });
 app.append(h("div", { class: "search" }, searchIn, sugg));
 
-// --- выборки: десятилетия и фавориты «Нашего радио» --------------------------------
-// десятилетие — группа активна хотя бы часть этих лет (начала до конца десятилетия и не распалась до его начала)
-const activeIn = d => a => a.begin && a.begin <= d + 9 && (a.end == null || a.end >= d);
-// годовые итоги «Чартовой дюжины» 1999–2004, пока хит-парад вёл Михаил Козырев (ушёл 1 февраля 2005).
-// Число — сколько песен группы попало в годовые топ-13. Сольные песни лидеров засчитаны группам:
-// Александр Васильев → Сплин, Борис Гребенщиков → Аквариум, Евгений Хавтан → Браво.
-const NASHE = { "Земфира": 6, "Сплин": 8, "ДДТ": 6, "Ария": 5, "Король и Шут": 4, "Би-2": 4, "Чайф": 3,
-  "Ночные снайперы": 3, "Вячеслав Бутусов": 3, "Ю-Питер": 2, "Браво": 3, "Кукрыниксы": 2, "Ленинград": 2,
-  "Lumen": 2, "Пилот": 2, "Танцы Минус": 1, "Ногу Свело!": 1, "Алиса": 1, "7Б": 1, "Чичерина": 1,
-  "Тараканы!": 1, "Сурганова и Оркестр": 1, "Кипелов": 1, "Мёртвые Дельфины": 1, "Пикник": 1, "Дельфин": 1, "Аквариум": 1 };
-// десятилетия: самые популярные группы периода — у кого больше всего песен в хит-парадах этих лет
-// (база «Саундтрека»: МК, «Хит-парад двух столиц», «Золотой граммофон», «Чартова дюжина», 2М, iTunes, стриминги;
-//  плюс годовые итоги «Чартовой дюжины» 1999–2025)
-const CH = window.RRH_CHARTS || { pop: {}, hits: [] };
-const POP = Object.fromEntries(Object.entries(CH.pop).map(([d, l]) => [d, Object.fromEntries(l.map(x => [x.id, x.songs]))]));
-const popIn = d => a => !!(POP[d] && POP[d][a.id]);
-const GROUPS = [
-  { k: "80", d: "1980", t: "80-е", f: popIn("1980"), note: "самых популярных в хит-парадах 1980-х" },
-  { k: "90", d: "1990", t: "90-е", f: popIn("1990"), note: "самых популярных в хит-парадах 1990-х" },
-  { k: "00", d: "2000", t: "2000-е", f: popIn("2000"), note: "самых популярных в хит-парадах 2000-х" },
-  { k: "10", d: "2010", t: "2010-е", f: popIn("2010"), note: "самых популярных в хит-парадах 2010-х" },
-  { k: "20", d: "2020", t: "2020-е", f: popIn("2020"), note: "самых популярных в хит-парадах 2020-х" },
-  { k: "nashe", t: "Фавориты «Нашего радио» 1999–2004", f: a => a.name in NASHE,
-    note: "попадали в годовые итоги «Чартовой дюжины» при Козыреве" },
-];
-const grpBar = h("div", { class: "groups" });
-app.append(grpBar);
-function renderGroups() {
-  grpBar.innerHTML = "";
-  for (const g of GROUPS) grpBar.append(h("button", { class: st.grp === g.k ? "on" : "",
-    onclick: () => { st.grp = st.grp === g.k ? null : g.k; const u = new URL(location);
-      st.grp ? u.searchParams.set("g", st.grp) : u.searchParams.delete("g"); history.replaceState(null, "", u); renderGroups(); draw(); renderBoard(); } }, g.t));
-  const g = GROUPS.find(g => g.k === st.grp);
-  if (g) grpBar.append(h("span", { class: "note" }, g.d ? `${arts.filter(g.f).length} ${g.note}` : `${arts.filter(g.f).length} из ${arts.length} групп ${g.note}`));
-}
+const CH = window.RRH_CHARTS || { hits: [] };
 
 const layout = h("div", { class: "layout" });
 const stage = h("div", { class: "stage" });
@@ -235,28 +199,23 @@ function draw() {
 
   const g = svgEl("g", { "clip-path": "url(#clip)" }, svg);
   const hits = new Set(matches(st.q).map(a => a.id));
-  const G = GROUPS.find(g => g.k === st.grp), inG = a => !!G && G.f(a);
-  const dim = hits.size > 0 || st.sel || G || st.cmp.length > 0;
+  const dim = hits.size > 0 || st.sel || st.cmp.length > 0;
   const focus = a => a.id === st.sel || hits.has(a.id) || st.cmp.includes(a.id);
   const sc = Math.min(1.6, Math.pow(zoom, 0.25));
-  const order = [...arts].sort((a, b) => (focus(a) - focus(b)) || (inG(a) - inG(b)) || (b.pop - a.pop));
+  const order = [...arts].sort((a, b) => (focus(a) - focus(b)) || (b.pop - a.pop));
   for (const a of order) {
-    const f = focus(a) || inG(a);
+    const f = focus(a);
     const dot = svgEl("circle", { cx: X(xOf(a)), cy: Y(yOf(a)), r: rOf(a) * sc * (focus(a) ? 1.25 : 1),
       fill: cmpColor(a) || (f ? "var(--accent)" : "var(--dot)"), stroke: "var(--bg)", "stroke-width": 1.5,
-      opacity: dim && !f ? (G ? 0.3 : 0.45) : 1, class: "dot" }, g);
-    const Gd = G && G.d && POP[G.d] && POP[G.d][a.id];
-    const extra = st.grp === "nashe" && NASHE[a.name] ? `<br><small>песен в годовых итогах: ${NASHE[a.name]}</small>`
-      : Gd ? `<br><small>песен в хит-парадах ${G.t}: ${Gd}</small>` : "";
-    dot.addEventListener("mousemove", ev => tip.show(ev, `<b>${a.name}</b><br><small>${[a.city, years(a)].filter(Boolean).join(" · ")}</small>${extra}${tipSongs(a)}`));
+      opacity: dim && !f ? 0.45 : 1, class: "dot" }, g);
+    dot.addEventListener("mousemove", ev => tip.show(ev, `<b>${a.name}</b><br><small>${[a.city, years(a)].filter(Boolean).join(" · ")}</small>${tipSongs(a)}`));
     dot.addEventListener("mouseleave", tip.hide);
     dot.addEventListener("click", ev => { ev.stopPropagation(); select(a.id, false); });
   }
   // подписи: самые известные; при приближении — больше
   const placed = [];
   const minPop = zoom >= 8 ? 0 : zoom >= 4 ? 5 : zoom >= 2 ? 10 : 16;
-  const lab = arts.filter(a => focus(a) || (G ? inG(a)
-    : (!dim && a.pop >= minPop) || (dim && zoom >= 2 && a.pop >= minPop))).sort((a, b) => (focus(b) - focus(a)) || (b.pop - a.pop));
+  const lab = arts.filter(a => focus(a) || (!dim && a.pop >= minPop) || (dim && zoom >= 2 && a.pop >= minPop)).sort((a, b) => (focus(b) - focus(a)) || (b.pop - a.pop));
   for (const a of lab) {
     const x = X(xOf(a)), y = Y(yOf(a));
     if (x < L || x > W - R - 40 || y < Tp + 24 || y > H - B - 4) continue;
@@ -444,18 +403,26 @@ function renderHits() {
   if (!CH.hits.length) return;
   const decs = [["all", "Все годы"], ["1970", "70-е"], ["1980", "80-е"], ["1990", "90-е"], ["2000", "2000-е"], ["2010", "2010-е"], ["2020", "2020-е"]]
     .filter(([d]) => d === "all" || CH.hits.some(x => String(Math.floor(x.y / 10) * 10) === d && x.y >= 1980));
-  const pool = CH.hits.filter(x => st.hd === "all" || String(Math.floor(x.y / 10) * 10) === st.hd)
-    .sort((a, b) => st.hmode === "hard" ? b.score - a.score : a.score - b.score).slice(0, 15);
-  hitsBox.append(h("h2", {}, st.hmode === "hard" ? "Хиты, которые сложнее, чем кажутся" : "Самые простые хиты"),
+  const PAGE = 20, TOP = 100;
+  const all = CH.hits.filter(x => st.hd === "all" || String(Math.floor(x.y / 10) * 10) === st.hd)
+    .sort((a, b) => st.hmode === "hard" ? b.score - a.score : a.score - b.score).slice(0, TOP);
+  const pages = Math.max(1, Math.ceil(all.length / PAGE));
+  st.hpage = Math.min(st.hpage, pages - 1);
+  const from = st.hpage * PAGE, pool = all.slice(from, from + PAGE);
+  const go = p => { st.hpage = p; renderHits(); hitsBox.scrollIntoView({ block: "start" }); };
+  const reset = f => () => { f(); st.hpage = 0; renderHits(); };
+  hitsBox.append(h("h2", {}, `${all.length} ${st.hmode === "hard" ? "самых сложных" : "самых простых"} ${plural(all.length, "хит", "хита", "хитов")}`),
     h("div", { class: "sub" }, `Песни групп с карты, которые попадали в хит-парады: от «Звуковой дорожки» МК до «Чартовой дюжины» и стримингов. ` +
       `Из ${CH.n_chart_songs} таких песен аккорды нашлись для ${CH.n_hits}. Сложность — среди всех ${D.totals?.harmonized ? D.totals.harmonized.toLocaleString("ru") + " " : ""}песен с аккордами: 100 — сложнее всех, 0 — проще всех.`),
     h("div", { class: "tabs" },
-      ...decs.map(([d, t]) => h("button", { class: st.hd === d ? "on" : "", onclick: () => { st.hd = d; renderHits(); } }, t)),
+      ...decs.map(([d, t]) => h("button", { class: st.hd === d ? "on" : "", onclick: reset(() => st.hd = d) }, t)),
       h("span", { class: "sep" }),
-      h("button", { class: st.hmode === "hard" ? "on" : "", onclick: () => { st.hmode = "hard"; renderHits(); } }, "Самые сложные"),
-      h("button", { class: st.hmode === "easy" ? "on" : "", onclick: () => { st.hmode = "easy"; renderHits(); } }, "Самые простые")),
+      h("button", { class: st.hmode === "hard" ? "on" : "", onclick: reset(() => st.hmode = "hard") }, "Самые сложные"),
+      h("button", { class: st.hmode === "easy" ? "on" : "", onclick: reset(() => st.hmode = "easy") }, "Самые простые")),
+    pages > 1 ? h("div", { class: "jump" }, ...Array.from({ length: pages }, (_, p) =>
+      h("button", { class: p === st.hpage ? "on" : "", onclick: () => go(p) }, `${p * PAGE + 1}–${Math.min((p + 1) * PAGE, all.length)}`))) : "",
     h("ol", {}, ...pool.map((x, i) => { const a = artistById[x.id];
-      return h("li", {}, h("div", { class: "r" }, String(i + 1)),
+      return h("li", {}, h("div", { class: "r" }, String(from + i + 1)),
         h("div", {}, h("div", { class: "t" }, `«${x.t}»`),
           h("div", { class: "m" }, h("a", { onclick: () => { select(x.id, true); stage.scrollIntoView({ behavior: "smooth", block: "start" }); }, style: "cursor:pointer;color:inherit;border-bottom:1px solid var(--rule)" }, a.name), ` · ${x.y}`),
           h("div", { class: "c" }, romanToChords(x.start) + " …"),
@@ -463,31 +430,29 @@ function renderHits() {
             ...(x.page && x.page !== x.url ? [" · ", h("a", { href: x.page, target: "_blank", rel: "noopener" }, "в «Саундтреке»")] : []))),
         h("div", { class: "sc" }, h("b", {}, String(x.score)), h("small", {}, `${x.d} ${plural(x.d, "аккорд", "аккорда", "аккордов")}`),
           h("div", { class: "bar" }, h("i", { style: `width:${Math.max(2, x.score)}%` })))); })));
+  if (pages > 1) hitsBox.append(h("div", { class: "pager" },
+    h("button", { disabled: st.hpage === 0 ? "" : null, onclick: () => go(st.hpage - 1) }, "Назад"),
+    h("span", {}, `${from + 1}–${from + pool.length} из ${all.length}`),
+    h("button", { disabled: st.hpage >= pages - 1 ? "" : null, onclick: () => go(st.hpage + 1) }, "Дальше")));
 }
 
 // --- лидерборд -------------------------------------------------------------------
 function renderBoard() {
-  const G = GROUPS.find(g => g.k === st.grp);
   const key = st.sort === "x" ? xOf : yOf;
-  const pool = arts.filter(a => !G || G.f(a));
-  const rows = [...pool].sort((a, b) => key(b) - key(a));
+  const rows = [...arts].sort((a, b) => key(b) - key(a));
   const mxX = Math.max(...rows.map(xOf)), mxY = Math.max(...rows.map(yOf));
   const fmt = v => v.toFixed(1).replace(".", ",");
-  let rank = 0;
-  let cut = rows.length, k = 0;  // первые 30 наших групп и ориентиры между ними
-  for (let i = 0; i < rows.length; i++) if (!rows[i].bench && ++k === 30) { cut = i + 1; break; }
-  const shown = st.all ? rows : rows.slice(0, cut);
-  const tb = h("tbody", {}, ...shown.map(a => {
-    const n = a.bench ? "" : ++rank;
+  const shown = st.all ? rows : rows.slice(0, 30);
+  const tb = h("tbody", {}, ...shown.map((a, i) => {
     const bar = (v, m) => h("div", { class: "val" }, h("span", {}, fmt(v)), h("i", { style: `width:${Math.max(2, 100 * v / m)}%` }));
-    return h("tr", { class: a.bench ? "bm" : "row", onclick: a.bench ? null : () => { select(a.id, true); stage.scrollIntoView({ behavior: "smooth", block: "start" }); } },
-      h("td", { class: "n" }, String(n)), h("td", {}, a.name + (a.bench ? " ◯" : "")),
+    return h("tr", { class: "row", onclick: () => { select(a.id, true); stage.scrollIntoView({ behavior: "smooth", block: "start" }); } },
+      h("td", { class: "n" }, String(i + 1)), h("td", {}, a.name),
       h("td", { class: "v" }, bar(xOf(a), mxX)), h("td", { class: "v" }, bar(yOf(a), mxY)),
-      h("td", { class: "c" }, String(a.bench ? a.n_songs : a.n_songs ?? "")));
+      h("td", { class: "c" }, String(a.n_songs ?? "")));
   }));
   board.innerHTML = "";
   board.append(h("h2", {}, "Лидерборд"),
-    h("div", { class: "sub" }, (G ? `Выборка «${G.t}»: ${pool.length} групп.` : `${pool.length} групп на карте.`)),
+    h("div", { class: "sub" }, `${rows.length} групп на карте.`),
     h("div", { class: "sort" },
       h("button", { class: st.sort === "x" ? "on" : "", onclick: () => { st.sort = "x"; renderBoard(); } }, "По разнообразию аккордов"),
       h("button", { class: st.sort === "y" ? "on" : "", onclick: () => { st.sort = "y"; renderBoard(); } }, "По неожиданности")),
@@ -496,11 +461,8 @@ function renderBoard() {
     st.all ? "Свернуть" : `Показать все ${rows.length}`));
 }
 
-const g0 = new URLSearchParams(location.search).get("g");
-if (GROUPS.some(g => g.k === g0)) st.grp = g0;
 const c0 = new URLSearchParams(location.search).get("cmp");
 if (c0) for (const n of c0.split("|")) { const a = arts.find(x => x.name === n); if (a && st.cmp.length < 3) st.cmp.push(a.id); }
-renderGroups();
 draw();
 renderHits();
 renderCmp();

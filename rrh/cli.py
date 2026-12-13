@@ -432,7 +432,7 @@ def cmd_export(_):
         (VIZ / "index.html").write_text('<!DOCTYPE html><meta http-equiv="refresh" content="0; url=v1-map.html">')
         from . import profiles  # профили для блока «Сравнить группы»
         profiles.main()
-        from . import charts  # популярность по десятилетиям и хит-парад сложных хитов
+        from . import charts  # хит-парад сложных хитов
         if (ROOT / "data" / "charts").exists():
             charts.main()
 
