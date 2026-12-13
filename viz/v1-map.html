@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Гармония русского рока — карта</title>
-<link rel="stylesheet" href="site.css?v=19">
+<link rel="stylesheet" href="site.css?v=20">
 <style>
   .layout { display: grid; grid-template-columns: 1fr; gap: 28px; }
   .layout.open { grid-template-columns: 1fr 320px; }
@@ -38,14 +38,16 @@
   .groups button { font: inherit; font-size: 13px; border: 1px solid var(--rule); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
   .groups button:hover { border-color: var(--ink-3); }
   .groups button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tip .ts { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,.15); }
+  .tip .ts span { color: #bdbdbd; }
   .groups .note { font-size: 13px; color: var(--ink-2); margin-left: 6px; }
   @media (max-width: 960px) { .layout.open { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <div class="wrap" id="app"></div>
-<script src="data.js?v=19"></script>
-<script src="common.js?v=19"></script>
+<script src="data.js?v=20"></script>
+<script src="common.js?v=20"></script>
 <script>
 const app = document.getElementById("app");
 const tip = tooltip();
@@ -161,7 +163,7 @@ function draw() {
       fill: f ? "var(--accent)" : "var(--dot)", stroke: "var(--bg)", "stroke-width": 1.5,
       opacity: dim && !f ? (G ? 0.3 : 0.45) : 1, class: "dot" }, g);
     const extra = st.grp === "nashe" && NASHE[a.name] ? `<br><small>песен в годовых итогах: ${NASHE[a.name]}</small>` : "";
-    dot.addEventListener("mousemove", ev => tip.show(ev, `<b>${a.name}</b><br><small>${[a.city, years(a)].filter(Boolean).join(" · ")}</small>${extra}`));
+    dot.addEventListener("mousemove", ev => tip.show(ev, `<b>${a.name}</b><br><small>${[a.city, years(a)].filter(Boolean).join(" · ")}</small>${extra}${tipSongs(a)}`));
     dot.addEventListener("mouseleave", tip.hide);
     dot.addEventListener("click", ev => { ev.stopPropagation(); select(a.id, false); });
   }
@@ -180,6 +182,10 @@ function draw() {
     svgEl("text", { x: lx, y: ly, class: "lbl" + (on ? " on" : "") }, g).textContent = a.name;
   }
 }
+const plural = (n, one, few, many) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? one : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? few : many; };
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const tipSongs = a => !a.extremes ? "" : [["Самая простая", a.extremes.simple], ["Самая сложная", a.extremes.complex]]
+  .filter(([, s]) => s).map(([k, s]) => `<div class="ts"><small>${k}</small><br>${esc(s.t)} <span>· ${s.d} ${plural(s.d, "аккорд", "аккорда", "аккордов")}</span></div>`).join("");
 const years = a => a.begin ? `${a.begin}–${a.end >= 2026 ? "сейчас" : a.end}` : "";
 
 // --- зум и сдвиг ------------------------------------------------------------
