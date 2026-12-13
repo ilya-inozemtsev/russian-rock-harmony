@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Гармония русского рока — кто сложнее</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;700&family=Onest:wght@400;500;700&family=JetBrains+Mono:wght@400;700&family=Rubik+Dirt&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #1c1a19; --panel: #262322; --ink: #f4f1ec; --ink-2: #b5ada4; --ink-3: #7d756d;
+    --yellow: #fde300; --rule: #3a3533; --stitch: #d9cfc2;
+    --hand: "Caveat", cursive; --mono: "JetBrains Mono", Menlo, monospace; --sans: "Onest", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--sans); font-size: 17px; line-height: 1.55; }
+  /* кожа: мелкое зерно + виньетка поверх фона */
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .55;
+    background:
+      radial-gradient(ellipse at 50% 30%, transparent 40%, rgba(0,0,0,.55) 100%),
+      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .5  0 0 0 0 .45  0 0 0 0 .4  0 0 0 .55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+  .wrap { position: relative; z-index: 1; max-width: 1080px; margin: 0 auto; padding: 28px 24px 80px; }
+  a { color: var(--ink); }
+  .top { display: flex; justify-content: space-between; align-items: center; font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); }
+  .top a { color: var(--ink-2); text-decoration: none; margin-left: 18px; }
+  .top a:hover { color: var(--yellow); }
+  .top .brand { color: var(--ink); margin: 0; }
+
+  .kicker { font-family: var(--mono); font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: var(--yellow); margin: 70px 0 10px; }
+  h1 { font-family: "Rubik Dirt", var(--sans); font-weight: 400; font-size: clamp(44px, 8vw, 96px); line-height: .95; margin: 0 0 22px; letter-spacing: .01em; }
+  .lede { max-width: 640px; font-size: 19px; color: var(--ink-2); margin: 0; }
+  .lede em { font-family: var(--hand); font-style: normal; font-size: 1.45em; color: var(--yellow); line-height: 1; }
+
+  /* нашивка: пришитый лоскут со стежками */
+  .patch { display: inline-block; font-family: var(--mono); font-weight: 700; font-size: 12px; letter-spacing: .08em; text-transform: uppercase;
+    padding: 7px 12px; background: #2f2b29; color: var(--ink); border-radius: 6px;
+    outline: 1.5px dashed var(--stitch); outline-offset: -5px; box-shadow: 0 2px 0 rgba(0,0,0,.5), inset 0 0 0 1px rgba(255,255,255,.04); }
+  .patch.y { background: var(--yellow); color: #1c1a19; outline-color: #1c1a19; }
+
+  /* панель-график: «косуха» с заклёпками сверху */
+  .panel { position: relative; margin-top: 56px; background: var(--panel); border: 2px solid #0e0d0d; border-radius: 14px; padding: 38px 28px 26px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 20px 50px rgba(0,0,0,.45); }
+  .panel::before, .panel::after { content: ""; position: absolute; top: 12px; height: 10px; left: 22px; right: 22px;
+    background: radial-gradient(circle at 5px 5px, #d8d4cf 0 2px, #8b857f 3px, #3a3634 4.5px, transparent 5px) 0 0 / 34px 10px repeat-x; opacity: .85; }
+  .panel::after { top: auto; bottom: 10px; }
+  .phead { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 6px; }
+  .phead .lbl { font-family: var(--mono); font-size: 12px; text-transform: uppercase; color: var(--ink-2); letter-spacing: .06em; }
+  .phead h2 { margin: 2px 0 0; font-size: 28px; font-weight: 700; }
+  .ctl { display: flex; gap: 8px; flex-wrap: wrap; }
+  .ctl button { font-family: var(--mono); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; padding: 7px 11px; border-radius: 6px; border: 1px solid #4a4441; background: #1f1c1b; color: var(--ink-2); cursor: pointer; }
+  .ctl button.on { background: var(--ink); color: #1c1a19; border-color: var(--ink); }
+  .ctl button:hover:not(.on) { color: var(--ink); border-color: var(--ink-3); }
+
+  #chart { width: 100%; display: block; overflow: visible; touch-action: pan-y; }
+  #chart .name { font-family: var(--sans); font-weight: 500; font-size: 15px; fill: var(--ink); }
+  #chart .lead { stroke: #4a4441; stroke-dasharray: 2 4; }
+  #chart .axis text { font-family: var(--mono); font-size: 12px; fill: var(--ink-2); }
+  #chart .face { cursor: pointer; transition: transform .18s ease; transform-box: fill-box; transform-origin: center; }
+  #chart .face:hover { transform: scale(1.9); }
+  #chart .hand { font-family: var(--hand); font-size: 24px; fill: var(--yellow); }
+  .note { font-family: var(--mono); font-size: 12px; color: var(--ink-3); margin-top: 10px; }
+
+  .tip { position: absolute; pointer-events: none; display: none; z-index: 5; width: 230px; background: #f4f1ec; color: #1c1a19; border-radius: 10px; padding: 12px 14px; box-shadow: 0 10px 30px rgba(0,0,0,.5); font-size: 14px; line-height: 1.4; }
+  .tip b { font-size: 17px; display: block; }
+  .tip .n { font-family: var(--hand); font-size: 30px; line-height: 1; color: #b3261e; }
+  .tip .m { font-family: var(--mono); font-size: 11px; color: #6b635c; text-transform: uppercase; margin-top: 6px; }
+
+  .hint { font-family: var(--hand); font-size: 26px; color: var(--ink-2); transform: rotate(-2deg); display: inline-block; margin-top: 14px; }
+  .credits { margin-top: 60px; font-size: 12px; color: var(--ink-3); line-height: 1.6; }
+  .credits summary { font-family: var(--mono); text-transform: uppercase; cursor: pointer; color: var(--ink-2); }
+  .credits a { color: var(--ink-3); }
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <div class="top"><a class="brand" href="v1-map.html">Гармония русского рока</a>
+    <nav><a href="v1-map.html">Карта</a><a href="quiz.html">Угадай группу</a><a href="faces.html" style="color:var(--yellow)">Кто сложнее</a></nav></div>
+
+  <div class="kicker">Прототип дизайна · 22 тысячи разборов</div>
+  <h1>Три аккорда<br>и вся правда</h1>
+  <p class="lede">Мы разобрали аккорды песен 262 русских групп и посчитали, у кого гармония богаче и неожиданнее. <em>Спойлер:</em> легенды оказались на обоих полюсах.</p>
+
+  <div class="panel" id="panel">
+    <div class="phead">
+      <div><div class="lbl" id="lbl"></div><h2>Кто играет сложнее</h2></div>
+      <div class="ctl" id="ctl"></div>
+    </div>
+    <svg id="chart"></svg>
+    <div class="note">Индекс сложности: 0 — проще всех, 100 — сложнее всех, 50 — середина русского рока. Наведи на лицо, чтобы увеличить.</div>
+    <div class="tip" id="tip"></div>
+  </div>
+  <span class="hint">↑ колёсиком или кнопками можно приблизить середину — там толкучка</span>
+
+  <details class="credits"><summary>Фото</summary><div id="cred"></div></details>
+</div>
+<script src="data.js?v=26"></script>
+<script src="faces.js?v=26"></script>
+<script>
+const D = window.RRH, F = window.RRH_FACES || {};
+const NS = "http://www.w3.org/2000/svg";
+const el = (p, t, a = {}, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; p && p.appendChild(e); return e; };
+
+// индекс сложности = среднее процентилей разнообразия и неожиданности среди групп карты
+const on = D.artists.filter(a => a.eligibility === "ok" && a.eff_vocab_chords_mean != null && !/non_ru|origin_unverified/.test(a.flags || ""));
+const pct = key => { const v = on.map(a => a[key]).sort((x, y) => x - y); return x => { let lo = 0, hi = v.length; while (lo < hi) { const m = (lo + hi) >> 1; v[m] < x ? lo = m + 1 : hi = m; } return lo / (v.length - 1); }; };
+const pv = pct("eff_vocab_chords_mean"), ps = pct("surprise_mean");
+for (const a of on) a.idx = Math.round((pv(a.eff_vocab_chords_mean) + ps(a.surprise_mean)) / 2 * 100);
+const withFace = on.filter(a => F[a.id]).sort((a, b) => b.pop - a.pop);
+
+const st = { n: 25, zoom: 1, cx: 50 };
+const ctl = document.getElementById("ctl"), svg = document.getElementById("chart"), tip = document.getElementById("tip"), panel = document.getElementById("panel");
+function controls() {
+  ctl.innerHTML = "";
+  const b = (t, on, f) => { const x = document.createElement("button"); x.textContent = t; if (on) x.className = "on"; x.onclick = f; ctl.append(x); };
+  for (const n of [15, 25, withFace.length]) b(n === withFace.length ? "все с фото" : n + " известных", st.n === n, () => { st.n = n; render(); });
+  b("−", false, () => zoomBy(1 / 1.6, 50)); b("+", false, () => zoomBy(1.6, st.cx)); b("весь масштаб", st.zoom === 1, () => { st.zoom = 1; st.cx = 50; render(); });
+}
+function zoomBy(k, c) { st.zoom = Math.min(6, Math.max(1, st.zoom * k)); st.cx = st.zoom === 1 ? 50 : c; render(); }
+
+function render() {
+  controls();
+  const rows = withFace.slice(0, st.n).sort((a, b) => b.idx - a.idx);
+  document.getElementById("lbl").textContent = `${rows.length} самых популярных групп с фото`;
+  const W = panel.clientWidth - 56, L = Math.min(210, W * 0.3), R = W - 30, H = st.n > 30 ? 46 : st.n > 15 ? 62 : 72, top = 46, r = H * 0.45;
+  const span = 100 / st.zoom, x0 = Math.max(0, Math.min(100 - span, st.cx - span / 2)), x1 = x0 + span;
+  const X = v => L + (v - x0) / (x1 - x0) * (R - L);
+  svg.setAttribute("viewBox", `0 0 ${W} ${top + rows.length * H + 40}`);
+  svg.innerHTML = "";
+  const defs = el(svg, "defs");
+  const clip = el(defs, "clipPath", { id: "plot" }); el(clip, "rect", { x: L - r - 4, y: 0, width: R - L + 2 * r + 8, height: top + rows.length * H + 40 });
+  // правая половина — «сложнее среднего» — подсвечена
+  const g = el(svg, "g", { "clip-path": "url(#plot)" });
+  if (X(50) < R) el(g, "rect", { x: Math.max(L, X(50)), y: top - 10, width: R - Math.max(L, X(50)), height: rows.length * H + 10, fill: "rgba(253,227,0,.06)" });
+  if (X(50) >= L && X(50) <= R) el(g, "line", { x1: X(50), x2: X(50), y1: top - 14, y2: top + rows.length * H, stroke: "#8b857f", "stroke-width": 1.5 });
+  // подписи полюсов — от руки
+  el(svg, "text", { x: Math.min(R, Math.max(L, X(50))) - 12, y: 26, "text-anchor": "end", class: "hand", fill: "#d9cfc2", style: "fill:#d9cfc2" }, "← проще среднего");
+  el(svg, "text", { x: Math.min(R, Math.max(L, X(50))) + 12, y: 26, class: "hand" }, "сложнее среднего →");
+  // оси
+  const ax = el(svg, "g", { class: "axis" });
+  const step = span > 50 ? 25 : span > 20 ? 10 : 5;
+  for (let v = Math.ceil(x0 / step) * step; v <= x1 + 1e-6; v += step) el(ax, "text", { x: X(v), y: top + rows.length * H + 26, "text-anchor": "middle" }, v === 50 ? "середина" : v);
+  rows.forEach((a, i) => {
+    const y = top + i * H + H / 2, f = F[a.id];
+    el(svg, "text", { x: L - r - 16, y: y + 5, "text-anchor": "end", class: "name" }, a.name);
+    el(g, "line", { x1: L - r - 8, x2: R + r, y1: y, y2: y, class: "lead" });
+    const out = a.idx < x0 ? -1 : a.idx > x1 ? 1 : 0;  // за краем приближенной шкалы — прижимаем к краю
+    const cx = out ? (out < 0 ? L : R) : X(a.idx), hard = a.idx >= 50;
+    const grp = el(out ? svg : g, "g", { class: "face", opacity: out ? 0.55 : 1 });
+    if (out) el(svg, "text", { x: cx - out * (r + 8), y: y + 5, "text-anchor": out > 0 ? "end" : "start", class: "hand", style: "font-size:20px" }, (out > 0 ? "" : "← ") + a.idx + (out > 0 ? " →" : ""));
+    const cp = el(defs, "clipPath", { id: "c" + a.id }); el(cp, "circle", { cx, cy: y, r: r - 2 });
+    el(grp, "circle", { cx, cy: y, r, fill: hard ? "#fde300" : "#d9cfc2" });
+    el(grp, "image", { href: f.f, x: cx - r + 2, y: y - r + 2, width: 2 * r - 4, height: 2 * r - 4, preserveAspectRatio: "xMidYMid slice", "clip-path": `url(#c${a.id})` });
+    grp.addEventListener("mousemove", ev => showTip(ev, a));
+    grp.addEventListener("mouseleave", () => tip.style.display = "none");
+  });
+  // рукописные пометки у пары групп
+  const note = (id, text, dx, dy) => {
+    const i = rows.findIndex(a => a.name === id); if (i < 0) return;
+    const a = rows[i], cx = X(a.idx), y = top + i * H + H / 2; if (cx < L || cx > R) return;
+    const tx = cx + dx, ty = y + dy;
+    el(svg, "path", { d: `M${tx - Math.sign(dx) * 6},${ty - 8} Q${(tx + cx) / 2},${ty - 30} ${cx + Math.sign(dx) * (r + 4)},${y - 4}`, fill: "none", stroke: "#fde300", "stroke-width": 2, "stroke-linecap": "round" });
+    el(svg, "text", { x: tx, y: ty + 6, class: "hand", "text-anchor": dx > 0 ? "start" : "end" }, text);
+  };
+  if (st.zoom === 1) { note("Кино", "три аккорда — и вся правда", -70, 30); note("Машина времени", "почти джаз", -80, 30); }
+}
+function showTip(ev, a) {
+  const p = panel.getBoundingClientRect();
+  tip.innerHTML = `<b>${a.name}</b><span class="n">${a.idx}</span> из 100${F[a.id].who ? `<div class="m">на фото — ${F[a.id].who.replace(/ \(.*\)/, "")}</div>` : ""}<div class="m">${a.n_songs} песен · ${a.genre || ""}${a.begin ? " · с " + a.begin : ""}</div>`;
+  tip.style.display = "block";
+  const x = ev.clientX - p.left + 18, y = ev.clientY - p.top - 20;
+  tip.style.left = Math.min(x, p.width - 250) + "px"; tip.style.top = y + "px";
+}
+svg.addEventListener("wheel", ev => {
+  if (!ev.ctrlKey && !ev.metaKey && !ev.altKey && Math.abs(ev.deltaY) < Math.abs(ev.deltaX)) return;
+  ev.preventDefault();
+  const b = svg.getBoundingClientRect(), W = panel.clientWidth - 56, L = Math.min(210, W * 0.3), R = W - 30;
+  const px = (ev.clientX - b.left) / b.width * W, span = 100 / st.zoom, x0 = Math.max(0, Math.min(100 - span, st.cx - span / 2));
+  const v = x0 + (px - L) / (R - L) * span;
+  zoomBy(ev.deltaY < 0 ? 1.25 : 0.8, Math.max(0, Math.min(100, v)));
+}, { passive: false });
+window.addEventListener("resize", render);
+render();
+document.getElementById("cred").innerHTML = withFace.map(a => { const f = F[a.id]; return `${a.name}: ${f.by || "автор не указан"}, <a href="${f.src}" target="_blank" rel="noopener">${f.lic}</a>`; }).join(" · ") + ". Фото — Викисклад, миниатюры без изменений, кадрированы кругом.";
+</script>
+</body>
+</html>

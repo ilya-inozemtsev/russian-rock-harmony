@@ -1,9 +1,10 @@
 """Данные для игры «Угадай группу по гармонии».
 
-Берём самые известные группы карты и их самые известные песни (просмотры разбора на AmDm
-и попадание в хит-парады «Саундтрека»), из каждой — узнаваемый фрагмент: первый припев
-(если его нет — первый куплет), повторы склеены, 4–8 аккордов. На аккорд отдаём
-бас и звуки (pitch classes), чтобы страница могла сыграть его синтезатором.
+Только хиты: песни групп карты из хит-парадов «Саундтрека» (viz/real/charts.js), у которых есть разбор.
+Из каждой — узнаваемый ход из 4 аккордов: начало первого припева (если его нет — куплета),
+повторы склеены, хотя бы 3 разных аккорда. На аккорд отдаём бас и звуки (pitch classes),
+чтобы страница сыграла его синтезатором. Если в кэше есть 30-секундное превью iTunes
+(rrh/previews.py), прикладываем ссылку на него и на страницу песни в Apple Music.
 
     RRH_MODE=real python3 -m rrh.quiz   → viz/real/quiz.js
 """
@@ -18,9 +19,8 @@ from . import chords as C
 ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "data_real"
 VIZ = ROOT / "viz" / "real"
-N_GROUPS = 40       # самые известные группы (Last.fm)
-SONGS_PER_GROUP = 5  # их самые просматриваемые разборы
-MIN_CH, MAX_CH = 4, 8
+N_CH = 4  # аккордов во фрагменте
+PREVIEWS = ROOT / "data" / "charts" / "previews.json"
 
 
 def norm(x):
@@ -38,7 +38,7 @@ def label(r):
 
 
 def fragment(d):
-    """Первый припев (иначе первый куплет): склеенные повторы, 4–8 аккордов, хотя бы 3 разных."""
+    """Начало первого припева (иначе куплета): склеенные повторы, 4 аккорда, хотя бы 3 разных."""
     for sec in ("chorus", "verse", "intro"):
         idx = d.index[d.section == sec]
         if not len(idx):
@@ -50,44 +50,27 @@ def fragment(d):
                 break
             if not run or run[-1][0] != r.canonical:
                 run.append((r.canonical, r))
-        if len(run) >= MIN_CH and len({c for c, _ in run}) >= 3:
-            return sec, [x for _, x in run[:MAX_CH]]
+        if len(run) >= N_CH and len({c for c, _ in run[:N_CH]}) >= 3:
+            return sec, [x for _, x in run[:N_CH]]
     return None, None
 
 
 def main():
-    t = (VIZ / "data.js").read_text()
-    D = json.loads(t[t.index("=") + 1:].rstrip().rstrip(";"))
-    on = [a for a in D["artists"] if a["eligibility"] == "ok" and a.get("eff_vocab_chords_mean") is not None
-          and "non_ru" not in a["flags"] and "origin_unverified" not in a["flags"]]
-    top = sorted(on, key=lambda a: -a["pop"])[:N_GROUPS]
-    ids = {a["id"] for a in top}
+    t = (VIZ / "charts.js").read_text()
+    hits = json.loads(t[t.index("=") + 1:].rstrip().rstrip(";"))["hits"]
+    prev = json.loads(PREVIEWS.read_text()) if PREVIEWS.exists() else {}
 
     songs = pd.read_csv(DATA / "songs.csv", usecols=["song_id", "artist_id", "title"], dtype=str)
-    songs = songs[songs.artist_id.isin(ids)].copy()
     songs["tkey"] = songs.title.map(norm)
-
-    # известность песни: просмотры разбора на AmDm (по названию группы и песни)
-    am = pd.read_csv(ROOT / "data" / "real" / "amdm_chords.csv", usecols=["amdm_artist", "title", "views"], dtype=str)
-    am["views"] = pd.to_numeric(am.views, errors="coerce").fillna(0)
-    am["akey"] = am.amdm_artist.map(norm)
-    am["tkey"] = am.title.map(norm)
-    views = am.groupby(["akey", "tkey"]).views.max()
-    name = {a["id"]: norm(a["name"]) for a in top}
-    songs["views"] = [views.get((name[a], tk), 0) for a, tk in zip(songs.artist_id, songs.tkey)]
-
-    # плюс хиты из чартов
-    hits = set()
-    cj = VIZ / "charts.js"
-    if cj.exists():
-        t = cj.read_text()
-        for x in json.loads(t[t.index("=") + 1:].rstrip().rstrip(";"))["hits"]:
-            hits.add((x["id"], norm(x["t"])))
-    songs["hit"] = [(a, tk) in hits for a, tk in zip(songs.artist_id, songs.tkey)]
-
-    songs = songs.sort_values(["hit", "views"], ascending=False).drop_duplicates(["artist_id", "tkey"])
-    pick = pd.concat([g.head(SONGS_PER_GROUP) for _, g in songs.groupby("artist_id")])
-    pick = pick[(pick.views > 0) | pick.hit]
+    sid = songs.drop_duplicates(["artist_id", "tkey"]).set_index(["artist_id", "tkey"]).song_id
+    rows, seen = [], set()
+    for x in hits:
+        key = (x["id"], norm(x["t"]))
+        if key in seen or key not in sid.index:
+            continue
+        seen.add(key)
+        rows.append({"song_id": sid[key], "artist_id": x["id"], "title": x["t"], "y": x["y"], "pv": prev.get(f'{x["id"]}|{x["t"]}')})
+    pick = pd.DataFrame(rows)
 
     ch = pd.read_csv(DATA / "chords.csv", usecols=["song_id", "event_index", "canonical", "section", "root_pc", "bass_pc", "quality"],
                      dtype={"song_id": str})
@@ -106,11 +89,14 @@ def main():
         for x in frag:
             pcs = sorted({(int(x.root_pc) + i) % 12 for i in C.QUALITY_INTERVALS[x.quality]})
             play.append([label(x), int(x.bass_pc), pcs])
-        rounds.append({"id": r.artist_id, "t": r.title, "sec": sec, "ch": play, "hit": bool(r.hit), "views": int(r.views)})
+        rd = {"id": r.artist_id, "t": re.sub(r"\s*[\(\[].*?[\)\]]", "", r.title).strip() or r.title, "y": int(r.y), "sec": sec, "ch": play}
+        if r.pv:
+            rd["pv"], rd["am"] = r.pv["p"], r.pv["u"]
+        rounds.append(rd)
     groups = sorted({x["id"] for x in rounds})
     out = {"rounds": rounds, "groups": groups}
     (VIZ / "quiz.js").write_text("window.RRH_QUIZ = " + json.dumps(out, ensure_ascii=False, separators=(",", ":")) + ";\n")
-    print(f"quiz: {len(rounds)} песен, {len(groups)} групп")
+    print(f"quiz: {len(rounds)} хитов, {len(groups)} групп, с превью {sum('pv' in r for r in rounds)}")
 
 
 if __name__ == "__main__":

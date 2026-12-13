@@ -435,7 +435,7 @@ def cmd_export(_):
         from . import charts  # хит-парад сложных хитов
         if (ROOT / "data" / "charts").exists():
             charts.main()
-        from . import quiz  # «Угадай группу по гармонии» (после charts: берёт хиты оттуда)
+        from . import quiz  # «Угадай группу по гармонии» (после charts: берёт хиты оттуда; превью — python3 -m rrh.previews)
         quiz.main()
 
 
