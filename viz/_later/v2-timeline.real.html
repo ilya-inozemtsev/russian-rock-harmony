@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Гармония русского рока — во времени</title>
+<link rel="stylesheet" href="../site.css?v=10">
+<style>
+  .stage { height: 520px; margin-top: 8px; user-select: none; }
+  .stage canvas, .stage svg { position: absolute; left: 0; top: 0; }
+  .stage svg { cursor: grab; }
+  .stage .zoom { top: -58px; right: 0; }
+  .era { font-size: 12px; fill: var(--ink-3); cursor: pointer; }
+  .era:hover { fill: var(--ink); }
+  .summary { font-size: 18px; line-height: 1.5; margin: 26px 0 0; max-width: 760px; }
+  .summary b { font-weight: 600; }
+  .summary .dim { color: var(--ink-2); }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script src="data.js?v=10"></script>
+<script src="songs.js?v=10"></script>
+<script>{ const c = window.RRH_SONGS; RRH.songs = c.id.map((id, i) => ({ id, a: c.a[i], y: c.y[i], p: c.p[i], n: c.n[i] })); }</script>
+<script src="../common.js?v=10"></script>
+<script>
+const app = document.getElementById("app");
+const tip = tooltip();
+const okArtist = a => a && !a.flags.includes("non_ru") && !a.flags.includes("origin_unverified");
+const scored = D.songs.filter(s => s.p != null && s.y && okArtist(artistById[s.a]));
+const withSongs = new Set(scored.map(s => s.a));
+
+app.append(header("v2-timeline.html"), demoPill(),
+  h("h1", {}, "Кто звучал неожиданно для своего времени"),
+  h("p", { class: "lede" }, "Каждая точка — песня. Чем выше, тем труднее было угадать её аккорды тому, кто слышал только музыку предыдущих десяти лет. Пунктир — обычная песня своего времени."));
+
+const norm = s => s.toLowerCase().replace(/ё/g, "е");
+const findArtist = q => { q = norm(q.trim()); if (!q) return null;
+  const c = D.artists.filter(a => withSongs.has(a.id) && norm(a.name + " " + (a.en || "")).includes(q));
+  return c.find(a => norm(a.name) === q) || c.sort((a, b) => b.pop - a.pop)[0]; };
+
+const searchIn = h("input", { type: "search", placeholder: "Найти группу — Кино, Аквариум, Земфира…", autocomplete: "off" });
+const sugg = h("div", { class: "sugg" });
+app.append(h("div", { class: "search" }, searchIn, sugg));
+let list = [], active = -1;
+function renderSugg() {
+  const q = norm(searchIn.value.trim());
+  list = q ? D.artists.filter(a => withSongs.has(a.id) && norm(a.name + " " + (a.en || "")).includes(q)).sort((a, b) => b.pop - a.pop).slice(0, 10) : [];
+  sugg.innerHTML = ""; active = -1;
+  if (!q) { sugg.style.display = "none"; return; }
+  if (!list.length) sugg.append(h("div", {}, "Не нашли такую группу"));
+  list.forEach(a => sugg.append(h("div", { onmousedown: e => { e.preventDefault(); pick(a); } }, h("span", {}, a.name), h("small", {}, a.city || ""))));
+  sugg.style.display = "block";
+}
+function pick(a) { searchIn.value = ""; sugg.style.display = "none"; setCurrent(a.id); fitArtist(); }
+searchIn.addEventListener("input", renderSugg);
+searchIn.addEventListener("keydown", e => {
+  const items = [...sugg.querySelectorAll("div")];
+  if (e.key === "ArrowDown") active = Math.min(active + 1, list.length - 1);
+  else if (e.key === "ArrowUp") active = Math.max(active - 1, 0);
+  else if (e.key === "Enter") { const a = list[Math.max(0, active)]; if (a) pick(a); return; }
+  else if (e.key === "Escape") { searchIn.value = ""; renderSugg(); return; }
+  else return;
+  e.preventDefault(); items.forEach((d, i) => d.classList.toggle("act", i === active));
+});
+searchIn.addEventListener("blur", () => setTimeout(() => sugg.style.display = "none", 150));
+
+const stage = h("div", { class: "stage" });
+const canvas = h("canvas", {});
+stage.append(canvas);
+const svg = svgEl("svg", {}, stage);
+const summary = h("p", { class: "summary" });
+app.append(stage, h("div", { class: "hint" }, "Колесо — приблизить, перетаскивание — сдвинуть, двойной клик — показать всё. Клик по точке — выбрать группу."), summary, howSection());
+
+if (!scored.length) {
+  stage.replaceChildren(h("p", { style: "font-size:16px;color:var(--ink-2)" }, "Для этой страницы нужны годы выхода песен. В пилоте на настоящих аккордах их пока почти нет — хронология появится, когда песни будут привязаны к датам релизов."));
+  stage.style.height = "auto";
+  throw new Error("no dated songs");
+}
+let current = (D.artists.find(a => a.name === "Кино" && withSongs.has(a.id)) || D.artists.find(a => withSongs.has(a.id))).id;
+const H = 520, L = 34, R = 12, Tp = 14, B = 34;
+const FULL = { x0: 1966, x1: 2027, y0: 0, y1: 100 };
+let view = { ...FULL }, W = 1200, hover = null;
+const jit = id => ((parseInt(id.slice(-3)) * 9301 + 49297) % 233280) / 233280 - 0.5;
+const jx = new Map(scored.map(s => [s.id, jit(s.id) * 0.8]));
+const X = v => L + (v - view.x0) / (view.x1 - view.x0) * (W - L - R);
+const Y = v => (H - B) - (v - view.y0) / (view.y1 - view.y0) * (H - B - Tp);
+const Xinv = px => view.x0 + (px - L) / (W - L - R) * (view.x1 - view.x0);
+const Yinv = py => view.y0 + ((H - B) - py) / (H - B - Tp) * (view.y1 - view.y0);
+const zoomK = () => (FULL.x1 - FULL.x0) / (view.x1 - view.x0);
+
+function clampView(v) {
+  const w = Math.min(FULL.x1 - FULL.x0, Math.max(1.5, v.x1 - v.x0)), hh = Math.min(100, Math.max(4, v.y1 - v.y0));
+  const x0 = Math.max(FULL.x0, Math.min(FULL.x1 - w, v.x0)), y0 = Math.max(0, Math.min(100 - hh, v.y0));
+  return { x0, x1: x0 + w, y0, y1: y0 + hh };
+}
+function zoomAt(px, py, f) {
+  const cx = Xinv(px), cy = Yinv(Math.min(py, H - B));
+  view = clampView({ x0: cx - (cx - view.x0) / f, x1: cx + (view.x1 - cx) / f, y0: cy - (cy - view.y0) / f, y1: cy + (view.y1 - cy) / f });
+  draw();
+}
+function animateTo(target) {
+  const from = { ...view }, t0 = performance.now();
+  const step = now => { const t = Math.min(1, (now - t0) / 350), e = 1 - Math.pow(1 - t, 3);
+    for (const k of ["x0", "x1", "y0", "y1"]) view[k] = from[k] + (target[k] - from[k]) * e;
+    draw(); if (t < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function fitArtist() {
+  const m = scored.filter(s => s.a === current); if (!m.length) return;
+  const ys = m.map(s => s.y);
+  animateTo(clampView({ x0: Math.min(...ys) - 3, x1: Math.max(...ys) + 3, y0: 0, y1: 100 }));
+}
+stage.append(h("div", { class: "zoom" },
+  h("button", { title: "Приблизить", onclick: () => zoomAt((L + W - R) / 2, (Tp + H - B) / 2, 1.6) }, "+"),
+  h("button", { title: "Отдалить", onclick: () => zoomAt((L + W - R) / 2, (Tp + H - B) / 2, 1 / 1.6) }, "−"),
+  h("button", { title: "Показать всё", onclick: () => animateTo({ ...FULL }) }, "⟲")));
+
+const ERAS = [["рок-клубы", 1981, 1987], ["перестройка", 1987, 1991], ["90-е", 1991, 2000], ["нулевые", 2000, 2010], ["2010-е", 2010, 2020], ["сейчас", 2020, 2027]];
+
+function resize() {
+  W = Math.max(600, stage.clientWidth);
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.width = W + "px"; canvas.style.height = H + "px";
+  canvas.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H);
+  draw();
+}
+
+function draw() {
+  const k = zoomK(), ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, W, H);
+  svg.innerHTML = "";
+  // эпохи — чередующиеся полосы и подписи (клик приближает)
+  ERAS.forEach(([n, a, b], i) => {
+    const xa = Math.max(L, X(a)), xb = Math.min(W - R, X(b));
+    if (xb <= xa) return;
+    if (i % 2 === 0) { ctx.fillStyle = "#f2f1ed"; ctx.fillRect(xa, Tp, xb - xa, H - B - Tp); }
+    if (X(a) >= L || xb - xa > 90) {
+      const t = svgEl("text", { x: xa + 8, y: Tp + 16, class: "era" }, svg); t.textContent = n;
+      t.addEventListener("click", () => animateTo(clampView({ x0: a - 0.5, x1: b + 0.5, y0: 0, y1: 100 })));
+    }
+  });
+  svgEl("line", { x1: L, x2: W - R, y1: Y(50), y2: Y(50), stroke: "#c9c6bf", "stroke-dasharray": "3 5" }, svg);
+  const xs = [1, 2, 5, 10].find(s => (view.x1 - view.x0) / s <= 13);
+  for (let y = Math.ceil(view.x0 / xs) * xs; y <= view.x1; y += xs) svgEl("text", { x: X(y), y: H - 10, "text-anchor": "middle" }, svg).textContent = y;
+  svgEl("text", { x: 14, y: Tp, class: "ax", "text-anchor": "end", transform: `rotate(-90 14 ${Tp})` }, svg).textContent = "неожиданно для своего времени →";
+  svgEl("text", { x: 14, y: H - B, class: "ax", transform: `rotate(-90 14 ${H - B})` }, svg).textContent = "← как все";
+
+  const r = Math.min(4.5, 1.7 * Math.sqrt(k));
+  ctx.save(); ctx.beginPath(); ctx.rect(L, Tp, W - L - R, H - B - Tp); ctx.clip();
+  ctx.fillStyle = `rgba(160,156,148,${k < 2 ? .28 : .5})`;
+  const ha = hover && hover.a !== current ? hover.a : null;
+  for (const s of scored) {
+    if (s.a === current || s.a === ha) continue;
+    const x = X(s.y + jx.get(s.id)), y = Y(s.p);
+    if (x < L - 5 || x > W - R + 5 || y < Tp - 5 || y > H - B + 5) continue;
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
+  }
+  if (ha) { ctx.fillStyle = "#f47230"; for (const s of scored) if (s.a === ha) { ctx.beginPath(); ctx.arc(X(s.y + jx.get(s.id)), Y(s.p), r + 1, 0, 6.2832); ctx.fill(); } }
+  ctx.restore();
+
+  // выбранная группа
+  const clip = svgEl("clipPath", { id: "plot" }, svgEl("defs", {}, svg));
+  svgEl("rect", { x: L, y: Tp - 6, width: W - L - R, height: H - B - Tp + 12 }, clip);
+  const g = svgEl("g", { "clip-path": "url(#plot)" }, svg);
+  const mine = scored.filter(s => s.a === current).sort((a, b) => a.y - b.y);
+  const yrs = [...new Set(mine.map(s => s.y))];
+  const pts = yrs.map(y => { const v = mine.filter(s => s.y === y).map(s => s.p); return [y, v.reduce((a, b) => a + b, 0) / v.length]; });
+  if (pts.length > 1) svgEl("path", { d: "M" + pts.map(([y, v]) => `${X(y)},${Y(v)}`).join("L"), fill: "none", stroke: "var(--accent)", "stroke-width": 2 }, g);
+  for (const s of mine) {
+    const c = svgEl("circle", { cx: X(s.y + jx.get(s.id)), cy: Y(s.p), r: Math.min(7, 3.5 + k * 0.4), fill: "var(--accent)", stroke: "var(--bg)", "stroke-width": 1.5 }, g);
+    c.addEventListener("mousemove", ev => { ev.stopPropagation(); tip.show(ev, songTip(s)); });
+    c.addEventListener("mouseleave", tip.hide);
+  }
+  for (const [y, v] of pts.slice(-1)) { const nm = artistById[current].name, right = X(y) + 9 + nm.length * 8.5 > W - R;
+    svgEl("text", { x: right ? X(y) - 9 : X(y) + 9, y: Y(v) - 8, class: "lbl on", "text-anchor": right ? "end" : "start" }, g).textContent = nm; }
+  if (hover && hover.a !== current) svgEl("circle", { cx: X(hover.y + jx.get(hover.id)), cy: Y(hover.p), r: r + 4, fill: "none", stroke: "#f47230", "stroke-width": 2 }, g);
+
+  renderSummary(mine);
+}
+const songTip = s => { const a = artistById[s.a];
+  return `<b>${a.name}</b> · ${s.y}<br><small>неожиданнее, чем ${Math.round(s.p)}% песен тех лет</small>` + (s.a !== current ? "<br><small>клик — выбрать группу</small>" : ""); };
+
+function renderSummary(mine) {
+  const a = artistById[current];
+  summary.innerHTML = "";
+  if (!mine.length) return;
+  const avg = Math.round(mine.reduce((x, s) => x + s.p, 0) / mine.length);
+  const best = mine.reduce((x, s) => s.p > x.p ? s : x);
+  const word = avg >= 60 ? "заметно неожиданнее, чем" : avg >= 52 ? "чуть неожиданнее, чем" : avg > 48 ? "примерно как" : avg > 40 ? "чуть привычнее, чем" : "заметно привычнее, чем";
+  summary.append(h("b", {}, a.name), ` в среднем звучали ${word} обычная песня своего времени `,
+    h("span", { class: "dim" }, `(неожиданнее ${avg}% песен тех лет).`), " Самый смелый год — ", h("b", {}, String(best.y)), ".");
+}
+
+// ближайшая точка под курсором
+let hitGrid = null, gridKey = "";
+function nearest(px, py) {
+  const key = [view.x0, view.x1, view.y0, view.y1, W].join(), C = 12;
+  if (key !== gridKey) {
+    hitGrid = new Map(); gridKey = key;
+    for (const s of scored) {
+      const x = X(s.y + jx.get(s.id)), y = Y(s.p);
+      if (x < L || x > W - R || y < Tp - 5 || y > H - B + 5) continue;
+      const kk = ((x / C) | 0) + "," + ((y / C) | 0);
+      (hitGrid.get(kk) || hitGrid.set(kk, []).get(kk)).push(s);
+    }
+  }
+  let best = null, bd = 144;
+  const gx = (px / C) | 0, gy = (py / C) | 0;
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of hitGrid.get((gx + i) + "," + (gy + j)) || []) {
+    const d = (X(s.y + jx.get(s.id)) - px) ** 2 + (Y(s.p) - py) ** 2;
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best;
+}
+let drag = null, moved = false, raf = 0;
+const local = ev => { const b = svg.getBoundingClientRect(); return [(ev.clientX - b.left) * W / b.width, (ev.clientY - b.top) * H / b.height]; };
+svg.addEventListener("wheel", ev => { ev.preventDefault(); const [x, y] = local(ev); zoomAt(x, y, Math.exp(-ev.deltaY * 0.0022)); }, { passive: false });
+svg.addEventListener("mousedown", ev => { drag = { p: local(ev), v: { ...view } }; moved = false; svg.style.cursor = "grabbing"; });
+window.addEventListener("mouseup", () => { drag = null; svg.style.cursor = ""; });
+window.addEventListener("mousemove", ev => {
+  if (!drag) return;
+  const [x, y] = local(ev), [x0, y0] = drag.p;
+  if (Math.abs(x - x0) + Math.abs(y - y0) > 3) moved = true;
+  const dx = (x - x0) / (W - L - R) * (drag.v.x1 - drag.v.x0), dy = (y - y0) / (H - B - Tp) * (drag.v.y1 - drag.v.y0);
+  view = clampView({ x0: drag.v.x0 - dx, x1: drag.v.x1 - dx, y0: drag.v.y0 + dy, y1: drag.v.y1 + dy });
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(draw);
+});
+svg.addEventListener("mousemove", ev => {
+  if (drag) { tip.hide(); return; }
+  const [x, y] = local(ev), s = nearest(x, y);
+  if (s !== hover) { hover = s; cancelAnimationFrame(raf); raf = requestAnimationFrame(draw); }
+  if (s) tip.show(ev, songTip(s)); else tip.hide();
+});
+svg.addEventListener("mouseleave", () => { tip.hide(); if (hover) { hover = null; draw(); } });
+svg.addEventListener("click", () => { if (!moved && hover && hover.a !== current) setCurrent(hover.a); });
+svg.addEventListener("dblclick", () => animateTo({ ...FULL }));
+function setCurrent(id) {
+  current = id; hover = null;
+  const u = new URL(location); u.searchParams.set("q", artistById[id].name); history.replaceState(null, "", u);
+  draw();
+}
+window.addEventListener("resize", resize);
+const q0 = new URLSearchParams(location.search).get("q");
+if (q0) { const a = findArtist(q0); if (a) current = a.id; }
+resize();
+if (q0) fitArtist();
+</script>
+</body>
+</html>

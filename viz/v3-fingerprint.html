@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вариант 3 · Гармонический отпечаток</title>
+<style>
+  :root {
+    --paper: #f3eee3; --card: #fbf8f1; --ink: #1b1915; --ink-2: #6b655a; --rule: #d9d1c0;
+    --f1: #257de0; --f2: #f47230; --f3: #00b894; --f4: #f2a600; --f5: #b9b2a3;
+    --red: #b3261e;
+    font-family: "Inter", -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); }
+  .wrap { max-width: 1280px; margin: 0 auto; padding: 24px 28px 56px; }
+  .nav { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 20px; }
+  .nav a { font-size: 13px; text-decoration: none; color: var(--ink-2); padding: 6px 10px; border-radius: 6px; }
+  .nav a.on { background: var(--ink); color: var(--paper); }
+  .mast { display: flex; align-items: flex-end; justify-content: space-between; border-bottom: 3px solid var(--ink); padding-bottom: 10px; margin-bottom: 12px; gap: 20px; }
+  h1 { font-family: "Arial Black", "Helvetica Neue", sans-serif; font-weight: 900; text-transform: uppercase; font-size: 46px; line-height: .95; margin: 0; letter-spacing: -0.02em; }
+  h1 span { color: var(--red); }
+  .mast p { max-width: 430px; margin: 0; font-size: 14px; line-height: 1.45; color: var(--ink-2); }
+  .demo-banner { background: #efe2c4; border: 1px solid #d4b97a; color: #5c4515; padding: 9px 12px; border-radius: 6px; font-size: 13px; margin-bottom: 18px; }
+  .duel { display: grid; grid-template-columns: 1fr 160px 1fr; gap: 18px; }
+  .side { background: var(--card); border: 1px solid var(--rule); border-radius: 4px; padding: 16px; }
+  .side select { font: 700 20px/1.1 "Arial Black", sans-serif; text-transform: uppercase; border: none; background: transparent; color: var(--ink); width: 100%; cursor: pointer; padding: 0; }
+  .meta { font-size: 12px; color: var(--ink-2); margin: 4px 0 12px; }
+  .lab { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: var(--ink-2); margin: 14px 0 6px; }
+  .mid { display: flex; flex-direction: column; gap: 10px; padding-top: 52px; }
+  .vs { text-align: center; }
+  .vs .k { font-size: 10px; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-2); }
+  .vs .row { display: flex; justify-content: space-between; align-items: baseline; font-variant-numeric: tabular-nums; font-size: 15px; font-weight: 700; }
+  .vs .row i { font-style: normal; color: var(--ink-2); font-weight: 400; font-size: 11px; }
+  .vs .row .w { color: var(--red); }
+  svg text { font-size: 10px; fill: var(--ink-2); }
+  .qbar { display: flex; height: 22px; gap: 2px; }
+  .qbar div { height: 100%; font-size: 10px; color: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; }
+  .strip { display: flex; flex-wrap: wrap; gap: 2px; }
+  .chord { font: 600 11px ui-monospace, Menlo, monospace; padding: 5px 6px; border-radius: 2px; color: #111; min-width: 30px; text-align: center; }
+  .chord.sec-start { margin-left: 8px; }
+  .loop { display: flex; justify-content: space-between; font: 12px ui-monospace, Menlo, monospace; padding: 4px 0; border-bottom: 1px dotted var(--rule); }
+  .keyf { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--ink-2); margin: 14px 0 0; }
+  .keyf i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 4px; vertical-align: -2px; }
+  .foot { font-size: 12px; color: var(--ink-2); margin-top: 18px; line-height: 1.5; max-width: 900px; }
+  .tip { position: fixed; pointer-events: none; background: var(--ink); color: var(--paper); font-size: 12px; padding: 8px 10px; border-radius: 4px; opacity: 0; transition: opacity .1s; z-index: 9; line-height: 1.4; }
+  @media (max-width: 980px) { .duel { grid-template-columns: 1fr; } .mid { padding-top: 0; } h1 { font-size: 32px; } }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script src="data.js"></script>
+<script src="details.js"></script>
+<script>RRH.artists.forEach(a => Object.assign(a, RRH_DETAILS[a.id] || {}));</script>
+<script src="common.js"></script>
+<script>
+const app = document.getElementById("app");
+const tip = tooltip();
+const TOK = D.top_tokens;
+
+// функциональные семьи ступеней: цвет + подпись внутри блока (не только цвет)
+function family(tok) {
+  const base = tok.replace(/(maj7|sus[24]|7sus4|ø7|o7|[57+o6]|7)$/g, "").replace(/7$/, "");
+  const b = base.toUpperCase();
+  if (b === "I") return 0;
+  if (["VI", "BVI", "III", "BIII"].includes(b)) return 1;
+  if (["IV", "II", "BII"].includes(b)) return 2;
+  if (["V", "VII", "BVII"].includes(b)) return 3;
+  return 4;
+}
+const FAM = ["тоника", "тонические замены (vi, bVI, iii, bIII)", "субдоминанта (IV, ii, bII)", "доминанта (V, bVII)", "хроматика"];
+const FCOL = ["var(--f1)", "var(--f2)", "var(--f3)", "var(--f4)", "var(--f5)"];
+const QCOL = { maj: "#3b3730", min: "#7a7264", "5": "#b3261e", "7": "#a2794a", min7: "#c0a886", other: "#d3c8b3" };
+const QNAME = { maj: "мажор", min: "минор", "5": "power", "7": "доминантсепт", min7: "m7", other: "прочее" };
+
+app.append(nav("v3-fingerprint.html"),
+  h("div", { class: "mast" },
+    h("h1", {}, "Гармонический ", h("span", {}, "отпечаток")),
+    h("p", {}, "Сравнение двух исполнителей по тому, куда идут их аккорды. Матрица — вероятность следующей ступени при текущей (строки суммируются в 1), полоса — качества аккордов, лента — самая популярная песня группы в относительных ступенях.")),
+  demoBanner());
+
+const sides = [h("div", { class: "side" }), h("div", { class: "side" })];
+const mid = h("div", { class: "mid" });
+app.append(h("div", { class: "duel" }, sides[0], mid, sides[1]));
+app.append(h("div", { class: "keyf" }, ...FAM.map((f, i) => h("span", {}, h("i", { style: `background:${FCOL[i]}` }), f))));
+app.append(h("div", { class: "foot" }, "Ступени — относительно оценённой тоники; минорные лады записываются от минорной тоники (i–bVI–bIII–bVII), power chords (5) не превращаются в мажор/минор. Переходы в редкие ступени собраны в «…». Метрики сравнимы только при одинаковом уровне детализации источников — доля AmDm/GP/аудио указана под именем."));
+
+let pick = [D.artists.find(a => a.name === "Аквариум")?.id, D.artists.find(a => a.name === "Король и Шут")?.id];
+
+function renderSide(i) {
+  const el = sides[i], a = artistById[pick[i]];
+  el.innerHTML = "";
+  const sel = h("select", { onchange: e => { pick[i] = e.target.value; render(); } },
+    ...[...D.artists].sort((x, y) => x.name.localeCompare(y.name, "ru")).map(x => h("option", { value: x.id, ...(x.id === a.id ? { selected: "" } : {}) }, x.name)));
+  el.append(sel, h("div", { class: "meta" }, `${a.genre} · с ${a.begin} · ${a.n_songs} песен с гармонией · ${Object.entries(a.sources).map(([k, v]) => k + " " + v).join(", ")}`));
+
+  // матрица переходов
+  el.append(h("div", { class: "lab" }, "Куда ведёт аккорд → (строка: текущий, столбец: следующий)"));
+  const n = TOK.length, cell = 26, L = 46, T = 40;
+  const svg = svgEl("svg", { viewBox: `0 0 ${L + n * cell + 4} ${T + n * cell + 4}`, width: "100%" }, el);
+  const m = {}; const rowSum = {};
+  for (const [x, y, c] of a.transitions) { m[x + "|" + y] = c; rowSum[x] = (rowSum[x] || 0) + c; }
+  TOK.forEach((t, k) => {
+    svgEl("text", { x: L - 5, y: T + k * cell + cell / 2 + 3, "text-anchor": "end", style: "font-family:ui-monospace,Menlo,monospace" }, svg).textContent = t;
+    const tx = L + k * cell + cell / 2;
+    svgEl("text", { x: tx, y: T - 6, "text-anchor": "start", transform: `rotate(-50 ${tx} ${T - 6})`, style: "font-family:ui-monospace,Menlo,monospace" }, svg).textContent = t;
+  });
+  TOK.forEach((r, ri) => TOK.forEach((c, ci) => {
+    const v = rowSum[r] ? (m[r + "|" + c] || 0) / rowSum[r] : 0;
+    // последовательная шкала одного оттенка: бумага -> тёмно-красный
+    const k = Math.pow(v, 0.6);
+    const col = `rgb(${Math.round(246 - k * (246 - 120))},${Math.round(239 - k * (239 - 20))},${Math.round(228 - k * (228 - 18))})`;
+    const rc = svgEl("rect", { x: L + ci * cell + 1, y: T + ri * cell + 1, width: cell - 2, height: cell - 2, rx: 2, fill: rowSum[r] ? col : "#ece6d8" }, svg);
+    rc.addEventListener("mousemove", ev => tip.show(ev, `${r} → ${c}<br>${Math.round(v * 100)}% переходов из ${r} (${m[r + "|" + c] || 0} раз)`));
+    rc.addEventListener("mouseleave", tip.hide);
+  }));
+
+  // качества
+  el.append(h("div", { class: "lab" }, "Качества аккордов"));
+  const q = {}; let tot = 0;
+  for (const [k, v] of Object.entries(a.qualities)) { const kk = QCOL[k] ? k : "other"; q[kk] = (q[kk] || 0) + v; tot += v; }
+  el.append(h("div", { class: "qbar" }, ...Object.keys(QCOL).filter(k => q[k]).map(k =>
+    h("div", { style: `flex:${q[k]};background:${QCOL[k]};color:${["other", "min7"].includes(k) ? "#111" : "#fff"}`, title: `${QNAME[k]}: ${Math.round(q[k] / tot * 100)}%` },
+      q[k] / tot > 0.07 ? `${QNAME[k]} ${Math.round(q[k] / tot * 100)}%` : ""))));
+
+  // лента песни
+  if (a.sample) {
+    el.append(h("div", { class: "lab" }, `Лента: «${a.sample.title}», ${a.sample.year ?? "год неизв."} · оценка тональности ${a.sample.key}`));
+    const strip = h("div", { class: "strip" });
+    let prev = null;
+    for (const e of a.sample.events) {
+      const f = family(e.r);
+      const c = h("div", { class: "chord" + (prev && prev !== e.s ? " sec-start" : ""), style: `background:${FCOL[f]};${f === 0 ? "color:#fff" : ""}`, title: `${e.c} · ${e.s}` }, e.r);
+      strip.append(c); prev = e.s;
+    }
+    el.append(strip);
+  }
+  el.append(h("div", { class: "lab" }, "Самые частые петли (число песен)"),
+    ...a.top_loops.map(([l, c]) => h("div", { class: "loop" }, h("span", {}, l), h("span", {}, c))));
+}
+
+function renderMid() {
+  const [a, b] = pick.map(id => artistById[id]);
+  mid.innerHTML = "";
+  const cmp = (k, label, d, higherIs) => {
+    const va = a[k], vb = b[k];
+    const win = va == null || vb == null ? -1 : va > vb ? 0 : 1;
+    return h("div", { class: "vs" }, h("div", { class: "k" }, label),
+      h("div", { class: "row" }, h("span", { class: win === 0 ? "w" : "" }, fmt(va, d)), h("i", {}, higherIs), h("span", { class: win === 1 ? "w" : "" }, fmt(vb, d))));
+  };
+  mid.append(
+    cmp("eff_vocab_chords_mean", "словарь (2^H)", 1, "больше →"),
+    cmp("eff_vocab_trans_mean", "словарь переходов", 0, "больше →"),
+    cmp("chord_types_mean", "типов аккордов / 20 песен", 0, ""),
+    cmp("surprise_mean", "неожиданность, бит", 2, ""),
+    cmp("novelty_pct_mean", "ист. новизна, %", 0, ""),
+    cmp("mean_pair_sim", "самоповтор", 2, ""),
+    h("div", { class: "vs" }, h("div", { class: "k" }, "сходство матриц"), h("div", { class: "row", style: "justify-content:center" }, fmt(similarity(a, b), 2))),
+  );
+}
+function similarity(a, b) {
+  const va = {}, vb = {};
+  for (const [x, y, c] of a.transitions) va[x + y] = c;
+  for (const [x, y, c] of b.transitions) vb[x + y] = c;
+  let num = 0, da = 0, db = 0;
+  for (const k of new Set([...Object.keys(va), ...Object.keys(vb)])) { const p = va[k] || 0, q = vb[k] || 0; num += p * q; da += p * p; db += q * q; }
+  return num / Math.sqrt(da * db);
+}
+function render() { renderSide(0); renderSide(1); renderMid(); }
+render();
+</script>
+</body>
+</html>
